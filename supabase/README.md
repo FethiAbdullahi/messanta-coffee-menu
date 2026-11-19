@@ -9,7 +9,27 @@ Go to your Supabase Dashboard → **SQL Editor** and run these files **in order*
 3. **`migrations/002_storage_bucket.sql`** — Creates the `product-images` storage bucket (uploads restricted to super admins).
 4. **`migrations/003_orders.sql`** — Creates `orders`, `order_items`, `staff_allowlist`, staff portal RLS, and payment simulation for testing.
 5. **`migrations/004_image_urls.sql`** — Adds `products.image_urls` for multi-angle carousels.
-6. **`seed/001_seed_existing_menu.sql`** — Inserts existing Messanta menu + Food / Healthy Shakes categories (add-only, no deletes).
+6. **`migrations/005_order_table_number.sql`** — Adds `orders.table_number` for QR-per-table ordering.
+7. **`migrations/006_payment_finance.sql`** — Payment/finance fields, status timestamps, secure `confirm_order_payment` (kitchen only after paid).
+8. **`migrations/007_order_type.sql`** — `dine_in` vs `takeaway` (cashier QR).
+9. **`migrations/008_payment_security_hardening.sql`** — revoke public simulate, amount/currency match on confirm, staff status transitions, pending-only order items.
+10. **`migrations/009_product_signature.sql`** — `products.is_signature` + `signature_order` for home Signature Drinks (manage in Admin → Signature).
+11. **`migrations/010_shorten_menu_copy.sql`** — Short, natural category/product descriptions (feedback: little text, no AI marketing copy).
+12. **`seed/001_seed_existing_menu.sql`** — Inserts existing Messanta menu + Food / Healthy Shakes categories (add-only, no deletes).
+
+### Chapa Edge Functions (backend webhook)
+
+Payment confirmation is **not** in the Vite app. Deploy functions under `supabase/functions/`:
+
+```bash
+chmod +x scripts/deploy-chapa-edge.sh
+./scripts/deploy-chapa-edge.sh
+```
+
+Or see **`docs/chapa-supabase-webhook.md`** for the webhook URL, secret hash, and where to set Edge Function secrets.
+
+Secrets live under **Project Settings → Edge Functions → Secrets** (`CHAPA_SECRET_KEY`, `CHAPA_WEBHOOK_SECRET`, `PUBLIC_SITE_URL`).  
+The webhook itself is the **function** `chapa-webhook` under **Edge Functions** (function list), not inside the secrets panel.
 
 See the root **`README.md`** for env vars, admin login, and photo workflow.
 

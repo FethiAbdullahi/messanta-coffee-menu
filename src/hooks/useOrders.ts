@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { supabase } from '../lib/supabase'
 import { Order, OrderItem, OrderStatus, OrderWithItems } from '../types/orders'
 
@@ -7,6 +7,8 @@ function mapOrder(row: Record<string, unknown>): Order {
     ...(row as unknown as Order),
     subtotal: Number(row.subtotal),
     total: Number(row.total),
+    table_number: row.table_number != null ? Number(row.table_number) : null,
+    order_type: row.order_type === 'takeaway' ? 'takeaway' : 'dine_in',
   }
 }
 
@@ -44,24 +46,46 @@ export function useStaffCheck() {
 export function useOrdersDashboard() {
   const [orders, setOrders] = useState<OrderWithItems[]>([])
   const [loading, setLoading] = useState(true)
+  const hasLoadedOnce = useRef(false)
 
   const fetchOrders = useCallback(async () => {
     try {
-      setLoading(true)
-      const { data: orderRows, error } = await supabase
-        .from('orders')
-        .select('*')
-        .in('status', ['paid', 'accepted', 'preparing', 'ready'])
-        .order('created_at', { ascending: false })
+      // Initial load only — never blank the desk on status updates / realtime refresh
+      if (!hasLoadedOnce.current) setLoading(true)
 
-      if (error) throw error
+      // Keep recent completed orders visible (last 48h) so staff can find them after "Serve"
+      const since = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString()
 
-      if (!orderRows?.length) {
+      const [activeRes, completedRes] = await Promise.all([
+        supabase
+          .from('orders')
+          .select('*')
+          .in('status', ['paid', 'accepted', 'preparing', 'ready'])
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('orders')
+          .select('*')
+          .eq('status', 'completed')
+          .gte('updated_at', since)
+          .order('updated_at', { ascending: false })
+          .limit(100),
+      ])
+
+      if (activeRes.error) throw activeRes.error
+      if (completedRes.error) throw completedRes.error
+
+      const orderRows = [...(activeRes.data || []), ...(completedRes.data || [])]
+      // Dedupe by id (shouldn't overlap, but safe)
+      const byId = new Map<string, (typeof orderRows)[0]>()
+      for (const row of orderRows) byId.set(row.id, row)
+      const uniqueRows = Array.from(byId.values())
+
+      if (!uniqueRows.length) {
         setOrders([])
         return
       }
 
-      const orderIds = orderRows.map((o) => o.id)
+      const orderIds = uniqueRows.map((o) => o.id)
       const { data: itemRows } = await supabase
         .from('order_items')
         .select('*')
@@ -78,7 +102,7 @@ export function useOrdersDashboard() {
       )
 
       setOrders(
-        orderRows.map((o) => ({
+        uniqueRows.map((o) => ({
           ...mapOrder(o),
           items: itemsByOrder[o.id] || [],
         }))
@@ -86,6 +110,7 @@ export function useOrdersDashboard() {
     } catch {
       setOrders([])
     } finally {
+      hasLoadedOnce.current = true
       setLoading(false)
     }
   }, [])
@@ -126,38 +151,42 @@ export function useOrder(orderId: string | undefined) {
   const [order, setOrder] = useState<OrderWithItems | null>(null)
   const [loading, setLoading] = useState(true)
 
-  useEffect(() => {
+  const load = useCallback(async () => {
     if (!orderId) {
+      setOrder(null)
       setLoading(false)
       return
     }
 
-    const load = async () => {
-      const { data: row, error } = await supabase
-        .from('orders')
-        .select('*')
-        .eq('id', orderId)
-        .single()
+    const { data: row, error } = await supabase
+      .from('orders')
+      .select('*')
+      .eq('id', orderId)
+      .single()
 
-      if (error || !row) {
-        setOrder(null)
-        setLoading(false)
-        return
-      }
-
-      const { data: items } = await supabase
-        .from('order_items')
-        .select('*')
-        .eq('order_id', orderId)
-
-      setOrder({
-        ...mapOrder(row),
-        items: (items || []).map(mapItem),
-      })
+    if (error || !row) {
+      setOrder(null)
       setLoading(false)
+      return
     }
 
+    const { data: items } = await supabase
+      .from('order_items')
+      .select('*')
+      .eq('order_id', orderId)
+
+    setOrder({
+      ...mapOrder(row),
+      items: (items || []).map(mapItem),
+    })
+    setLoading(false)
+  }, [orderId])
+
+  useEffect(() => {
+    setLoading(true)
     load()
+
+    if (!orderId) return
 
     const channel = supabase
       .channel(`order-${orderId}`)
@@ -176,7 +205,7 @@ export function useOrder(orderId: string | undefined) {
     return () => {
       supabase.removeChannel(channel)
     }
-  }, [orderId])
+  }, [orderId, load])
 
-  return { order, loading }
+  return { order, loading, refetch: load }
 }

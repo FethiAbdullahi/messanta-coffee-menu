@@ -7,8 +7,10 @@ import AdminDashboard from './pages/AdminDashboard'
 import OrdersDashboard from './pages/OrdersDashboard'
 import OrderCheckoutPage from './pages/OrderCheckoutPage'
 import OrderSuccessPage from './pages/OrderSuccessPage'
+import TableQrPrintPage from './pages/TableQrPrintPage'
 import { SupabaseProvider } from './lib/supabase'
 import { CartProvider, useCart } from './context/CartContext'
+import { TableProvider, TableSessionSync } from './context/TableContext'
 import CartDrawer from './components/CartDrawer'
 import CheckoutModal from './components/CheckoutModal'
 
@@ -48,27 +50,33 @@ function App() {
     <SupabaseProvider>
       <CartProvider>
         <Router>
-          <div className="min-h-screen bg-gradient-to-br from-secondary-50 to-primary-50">
-            <Routes>
-              <Route path="/" element={<LandingPage />} />
-              <Route path="/category/:categoryId" element={<CategoryPage />} />
-              <Route path="/admin" element={<AdminDashboard />} />
-              <Route path="/orders" element={<OrdersDashboard />} />
-              <Route path="/order/checkout/:orderId" element={<OrderCheckoutPage />} />
-              <Route path="/order/success/:orderId" element={<OrderSuccessPage />} />
-            </Routes>
-            <CartUI />
-            <Toaster
-              position="top-right"
-              toastOptions={{
-                duration: 4000,
-                style: {
-                  background: '#363636',
-                  color: '#fff',
-                },
-              }}
-            />
-          </div>
+          <TableProvider>
+            <TableSessionSync />
+            <div className="min-h-screen bg-cream-50">
+              <Routes>
+                <Route path="/" element={<LandingPage />} />
+                <Route path="/t/takeaway" element={<LandingPage />} />
+                <Route path="/t/:tableNumber" element={<LandingPage />} />
+                <Route path="/category/:categorySlug" element={<CategoryPage />} />
+                <Route path="/admin" element={<AdminDashboard />} />
+                <Route path="/orders" element={<OrdersDashboard />} />
+                <Route path="/print/table-qrs" element={<TableQrPrintPage />} />
+                <Route path="/order/checkout/:orderId" element={<OrderCheckoutPage />} />
+                <Route path="/order/success/:orderId" element={<OrderSuccessPage />} />
+              </Routes>
+              <CartUI />
+              <Toaster
+                position="top-right"
+                toastOptions={{
+                  duration: 4000,
+                  style: {
+                    background: '#363636',
+                    color: '#fff',
+                  },
+                }}
+              />
+            </div>
+          </TableProvider>
         </Router>
       </CartProvider>
     </SupabaseProvider>

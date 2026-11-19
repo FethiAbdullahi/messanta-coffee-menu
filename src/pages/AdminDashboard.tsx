@@ -35,9 +35,10 @@ import { supabase } from '../lib/supabase'
 import { assertMutated } from '../lib/adminWrite'
 import { formatPrice, resolveProductImageUrl } from '../lib/utils'
 import ImageUpload from '../components/ImageUpload'
+import ProductImagePicker from '../components/ProductImagePicker'
 import toast from 'react-hot-toast'
 
-type TabType = 'categories' | 'products' | 'discounts' | 'specials'
+type TabType = 'categories' | 'products' | 'signature' | 'discounts' | 'specials'
 
 const CATEGORY_ACCENTS = [
   'from-teal-500/90 to-cyan-700/90',
@@ -94,7 +95,10 @@ const AdminDashboard = () => {
     price: 0,
     image_url: '',
     category_id: '',
+    is_signature: false,
+    signature_order: 0,
   })
+  const [signaturePickIds, setSignaturePickIds] = useState<string[]>([])
 
   const [discountForm, setDiscountForm] = useState<DailyDiscountInsert>({
     product_id: '',
@@ -247,6 +251,8 @@ const AdminDashboard = () => {
         image_url: imageUrl || null,
         image_urls: imageUrls.length ? imageUrls : null,
         category_id: productForm.category_id,
+        is_signature: Boolean(productForm.is_signature),
+        signature_order: Number(productForm.signature_order) || 0,
       }
 
       if (!Number.isFinite(payload.price) || payload.price < 0) {
@@ -273,7 +279,15 @@ const AdminDashboard = () => {
       await refetchProducts()
       setShowProductForm(false)
       setEditingProduct(null)
-      setProductForm({ name: '', description: '', price: 0, image_url: '', category_id: '' })
+      setProductForm({
+        name: '',
+        description: '',
+        price: 0,
+        image_url: '',
+        category_id: '',
+        is_signature: false,
+        signature_order: 0,
+      })
     } catch (error: any) {
       console.error('Error saving product:', error)
       toast.error(error?.message || 'Error saving product')
@@ -303,8 +317,140 @@ const AdminDashboard = () => {
       price: Number(product.price),
       image_url: product.image_url || product.image_urls?.[0] || '',
       category_id: product.category_id,
+      is_signature: Boolean(product.is_signature),
+      signature_order: product.signature_order ?? 0,
     })
     setShowProductForm(true)
+  }
+
+  const signatureProducts = useMemo(
+    () =>
+      [...products]
+        .filter(
+          (p) =>
+            p.is_signature === true ||
+            (p.is_signature as unknown) === 'true' ||
+            (p.is_signature as unknown) === 1
+        )
+        .sort(
+          (a, b) =>
+            (Number(a.signature_order) || 0) - (Number(b.signature_order) || 0) ||
+            a.name.localeCompare(b.name)
+        ),
+    [products]
+  )
+
+  const nextSignatureOrderStart = () => {
+    const orders = products
+      .filter((p) => p.is_signature)
+      .map((p) => Number(p.signature_order) || 0)
+    return (orders.length ? Math.max(...orders) : 0) + 1
+  }
+
+  const setProductSignature = async (
+    productId: string,
+    is_signature: boolean,
+    signature_order?: number
+  ) => {
+    setSaving(true)
+    try {
+      const order =
+        signature_order ??
+        (is_signature ? nextSignatureOrderStart() : 0)
+      const { data, error } = await supabase
+        .from('products')
+        .update({ is_signature, signature_order: order } as any)
+        .eq('id', productId)
+        .select('id, name, is_signature, signature_order')
+      assertMutated(data, error, 'Signature update')
+      await refetchProducts()
+      toast.success(
+        is_signature ? 'Added to Signature Drinks' : 'Removed from Signature Drinks'
+      )
+    } catch (error: any) {
+      toast.error(error?.message || 'Could not update signature')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  /** Add many products to Signature in one go (unique ascending orders). */
+  const addSignatureProducts = async (productIds: string[]) => {
+    const uniqueIds = [...new Set(productIds)].filter(Boolean)
+    if (uniqueIds.length === 0) {
+      toast.error('Pick at least one product')
+      return
+    }
+
+    setSaving(true)
+    try {
+      let order = nextSignatureOrderStart()
+      const saved: string[] = []
+
+      for (const productId of uniqueIds) {
+        // Skip if already signature (e.g. raced with star toggle)
+        const existing = products.find((p) => p.id === productId)
+        if (existing?.is_signature) {
+          saved.push(existing.name)
+          continue
+        }
+
+        const { data, error } = await supabase
+          .from('products')
+          .update({ is_signature: true, signature_order: order } as any)
+          .eq('id', productId)
+          .select('id, name, is_signature, signature_order')
+        const row = assertMutated(data, error, 'Signature add')
+        saved.push(row.name as string)
+        order += 1
+      }
+
+      await refetchProducts()
+      toast.success(
+        saved.length === 1
+          ? `Added ${saved[0]} to Signature`
+          : `Added ${saved.length} drinks to Signature`
+      )
+      setSignaturePickIds([])
+    } catch (error: any) {
+      toast.error(error?.message || 'Could not add signature drinks')
+      await refetchProducts()
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const moveSignature = async (productId: string, direction: -1 | 1) => {
+    const list = signatureProducts
+    const idx = list.findIndex((p) => p.id === productId)
+    const swapIdx = idx + direction
+    if (idx < 0 || swapIdx < 0 || swapIdx >= list.length) return
+    const a = list[idx]
+    const b = list[swapIdx]
+    setSaving(true)
+    try {
+      const orderA = a.signature_order || idx + 1
+      const orderB = b.signature_order || swapIdx + 1
+      const { error: e1 } = await supabase
+        .from('products')
+        .update({ signature_order: orderB } as any)
+        .eq('id', a.id)
+      if (e1) throw e1
+      const { error: e2 } = await supabase
+        .from('products')
+        .update({ signature_order: orderA } as any)
+        .eq('id', b.id)
+      if (e2) throw e2
+      await refetchProducts()
+    } catch (error: any) {
+      toast.error(error?.message || 'Could not reorder')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleAddSignaturePick = async () => {
+    await addSignatureProducts(signaturePickIds)
   }
 
   const handleDiscountSubmit = async (e: React.FormEvent) => {
@@ -457,7 +603,7 @@ const AdminDashboard = () => {
       <div className="min-h-screen relative flex items-center justify-center p-4 overflow-hidden bg-[#eef3f4]">
         <div
           className="absolute inset-0 bg-cover bg-center scale-105 opacity-35"
-          style={{ backgroundImage: "url('/delicious-coffee-cup-indoors.webp')" }}
+          style={{ backgroundImage: "url('/delicious-coffee-cup-indoors.jpg')" }}
         />
         <div className="absolute inset-0 bg-gradient-to-br from-white/90 via-[#eef6f5]/92 to-[#dceae8]/95" />
         <div className="absolute -top-24 -left-24 h-72 w-72 rounded-full bg-teal-300/30 blur-3xl" />
@@ -552,6 +698,12 @@ const AdminDashboard = () => {
   const tabs = [
     { id: 'categories' as TabType, label: 'Categories', icon: Layers, count: categories.length },
     { id: 'products' as TabType, label: 'Products', icon: Package, count: products.length },
+    {
+      id: 'signature' as TabType,
+      label: 'Signature',
+      icon: Star,
+      count: signatureProducts.length,
+    },
     { id: 'discounts' as TabType, label: 'Discounts', icon: Percent, count: discounts.length },
     { id: 'specials' as TabType, label: 'Specials', icon: Sparkles, count: specials.length },
   ]
@@ -561,9 +713,11 @@ const AdminDashboard = () => {
       ? 'Search categories…'
       : activeTab === 'products'
         ? 'Search products, prices, categories…'
-        : activeTab === 'discounts'
-          ? 'Search discounts…'
-          : 'Search specials…'
+        : activeTab === 'signature'
+          ? 'Search signature drinks…'
+          : activeTab === 'discounts'
+            ? 'Search discounts…'
+            : 'Search specials…'
 
   return (
     <div className="min-h-screen bg-[#f3f6f7] text-slate-900 relative overflow-x-hidden">
@@ -821,6 +975,8 @@ const AdminDashboard = () => {
                       price: 0,
                       image_url: '',
                       category_id: productCategoryFilter !== 'all' ? productCategoryFilter : '',
+                      is_signature: false,
+                      signature_order: 0,
                     })
                   }}
                   className={primaryBtnClass}
@@ -903,7 +1059,24 @@ const AdminDashboard = () => {
                           className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-sora font-medium hover:bg-slate-800 transition-colors"
                         >
                           <Edit className="h-3.5 w-3.5" />
-                          Edit price
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          title={product.is_signature ? 'Remove from Signature' : 'Add to Signature'}
+                          disabled={saving}
+                          onClick={() =>
+                            setProductSignature(product.id, !product.is_signature)
+                          }
+                          className={`inline-flex items-center justify-center px-3 py-2.5 rounded-xl border transition-colors disabled:opacity-50 ${
+                            product.is_signature
+                              ? 'bg-amber-50 border-amber-200 text-amber-700'
+                              : 'bg-slate-50 border-slate-200 text-slate-500 hover:bg-amber-50 hover:text-amber-700'
+                          }`}
+                        >
+                          <Star
+                            className={`h-4 w-4 ${product.is_signature ? 'fill-amber-500' : ''}`}
+                          />
                         </button>
                         <button
                           onClick={() => handleDeleteProduct(product.id)}
@@ -922,6 +1095,127 @@ const AdminDashboard = () => {
                   No products match your search
                 </div>
               )}
+            </motion.div>
+          )}
+
+          {activeTab === 'signature' && (
+            <motion.div
+              key="signature"
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              className="rounded-[1.75rem] border border-white bg-white/90 p-6 sm:p-8 shadow-lg shadow-slate-900/5"
+            >
+              <div className="flex flex-col sm:flex-row sm:justify-between sm:items-end gap-4 mb-8">
+                <div>
+                  <h2 className="text-3xl font-display font-bold text-slate-900">
+                    Messanta Signature Items
+                  </h2>
+                  <p className="text-sm text-slate-500 mt-1 font-sora">
+                    Featured on the home page — add as many as you like
+                  </p>
+                </div>
+              </div>
+
+              <div className="mb-8 space-y-4 rounded-2xl border border-slate-200 bg-slate-50/80 p-4">
+                <ProductImagePicker
+                  products={products}
+                  categories={categories}
+                  multiple
+                  value={signaturePickIds}
+                  onChange={setSignaturePickIds}
+                  excludeIds={signatureProducts.map((p) => p.id)}
+                  label="Pick products to feature"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddSignaturePick}
+                  disabled={saving || signaturePickIds.length === 0}
+                  className={primaryBtnClass}
+                >
+                  <Plus className="h-4 w-4" />
+                  {signaturePickIds.length > 1
+                    ? `Add ${signaturePickIds.length} to Signature`
+                    : 'Add to Signature'}
+                </button>
+              </div>
+
+              <div className="space-y-3">
+                {signatureProducts
+                  .filter((p) => (!q ? true : p.name.toLowerCase().includes(q)))
+                  .map((product, index) => {
+                    const img = resolveProductImageUrl(
+                      product.image_url || product.image_urls?.[0]
+                    )
+                    const category = categories.find((c) => c.id === product.category_id)
+                    return (
+                      <div
+                        key={product.id}
+                        className="flex flex-col sm:flex-row sm:items-center gap-4 rounded-2xl border border-amber-100 bg-gradient-to-r from-amber-50/80 to-white p-4"
+                      >
+                        <div className="flex items-center gap-4 min-w-0 flex-1">
+                          <span className="text-sm font-sora font-bold text-amber-800/70 w-6 tabular-nums">
+                            {index + 1}
+                          </span>
+                          <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-slate-100">
+                            {img ? (
+                              <img src={img} alt="" className="h-full w-full object-cover" />
+                            ) : (
+                              <div className="flex h-full items-center justify-center">
+                                <Star className="h-5 w-5 text-slate-300" />
+                              </div>
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <h3 className="font-sora font-semibold text-slate-900 truncate">
+                              {product.name}
+                            </h3>
+                            <p className="text-xs text-slate-500 font-sora">
+                              {category?.name || 'Uncategorized'} · {formatPrice(product.price)}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            disabled={saving || index === 0}
+                            onClick={() => moveSignature(product.id, -1)}
+                            className="px-3 py-2 rounded-xl border border-slate-200 text-sm font-sora disabled:opacity-40 hover:bg-white"
+                          >
+                            Up
+                          </button>
+                          <button
+                            type="button"
+                            disabled={saving || index === signatureProducts.length - 1}
+                            onClick={() => moveSignature(product.id, 1)}
+                            className="px-3 py-2 rounded-xl border border-slate-200 text-sm font-sora disabled:opacity-40 hover:bg-white"
+                          >
+                            Down
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => startEditProduct(product)}
+                            className="px-3 py-2 rounded-xl bg-slate-900 text-white text-sm font-sora hover:bg-slate-800"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setProductSignature(product.id, false)}
+                            className="px-3 py-2 rounded-xl bg-red-50 border border-red-100 text-red-600 text-sm font-sora hover:bg-red-100"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      </div>
+                    )
+                  })}
+                {signatureProducts.length === 0 && (
+                  <div className="rounded-2xl border border-dashed border-slate-300 py-16 text-center text-slate-400 font-sora">
+                    No signature drinks yet — pick products above to feature them on the home page
+                  </div>
+                )}
+              </div>
             </motion.div>
           )}
 
@@ -1272,6 +1566,46 @@ const AdminDashboard = () => {
                   onImageRemoved={() => setProductForm({ ...productForm, image_url: '' })}
                 />
               </div>
+              <label className="flex items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50/60 px-4 py-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(productForm.is_signature)}
+                  onChange={(e) =>
+                    setProductForm({
+                      ...productForm,
+                      is_signature: e.target.checked,
+                      signature_order:
+                        e.target.checked && !productForm.signature_order
+                          ? signatureProducts.length + 1
+                          : productForm.signature_order || 0,
+                    })
+                  }
+                  className="h-4 w-4 rounded border-amber-300 text-amber-600 focus:ring-amber-500"
+                />
+                <span className="text-sm font-sora text-slate-800">
+                  <span className="font-semibold">Signature drink</span>
+                  <span className="block text-xs text-slate-500 font-normal">
+                    Show on the home page Signature Drinks section
+                  </span>
+                </span>
+              </label>
+              {productForm.is_signature && (
+                <div>
+                  <label className={labelClass}>Signature order</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={productForm.signature_order ?? 0}
+                    onChange={(e) =>
+                      setProductForm({
+                        ...productForm,
+                        signature_order: parseInt(e.target.value, 10) || 0,
+                      })
+                    }
+                    className={inputClass}
+                  />
+                </div>
+              )}
               <div className="flex gap-3 pt-2">
                 <button type="submit" disabled={saving} className={`flex-1 ${primaryBtnClass}`}>
                   <Save className="h-4 w-4" />
@@ -1295,7 +1629,7 @@ const AdminDashboard = () => {
           <motion.div
             initial={{ opacity: 0, scale: 0.96 }}
             animate={{ opacity: 1, scale: 1 }}
-            className={`${modalPanelClass} max-w-md`}
+            className={`${modalPanelClass} max-w-2xl max-h-[90vh] overflow-y-auto`}
           >
             <div className="flex justify-between items-center mb-6">
               <h3 className="text-2xl font-display font-bold text-slate-900">
@@ -1306,22 +1640,17 @@ const AdminDashboard = () => {
               </button>
             </div>
             <form onSubmit={handleDiscountSubmit} className="space-y-5">
-              <div>
-                <label className={labelClass}>Product</label>
-                <select
-                  value={discountForm.product_id}
-                  onChange={(e) => setDiscountForm({ ...discountForm, product_id: e.target.value })}
-                  className={inputClass}
-                  required
-                >
-                  <option value="">Select a product</option>
-                  {products.map((product) => (
-                    <option key={product.id} value={product.id}>
-                      {product.name} - {formatPrice(product.price)}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <ProductImagePicker
+                products={products}
+                categories={categories}
+                value={discountForm.product_id}
+                onChange={(id) => setDiscountForm({ ...discountForm, product_id: id })}
+                label="Product"
+                required
+              />
+              {!discountForm.product_id && (
+                <input tabIndex={-1} className="sr-only" required value="" onChange={() => {}} />
+              )}
               <div>
                 <label className={labelClass}>Discount Type</label>
                 <div className="flex gap-3">
@@ -1440,7 +1769,7 @@ const AdminDashboard = () => {
           <motion.div
             initial={{ opacity: 0, scale: 0.96 }}
             animate={{ opacity: 1, scale: 1 }}
-            className={`${modalPanelClass} max-w-md`}
+            className={`${modalPanelClass} max-w-2xl max-h-[90vh] overflow-y-auto`}
           >
             <div className="flex justify-between items-center mb-6">
               <h3 className="text-2xl font-display font-bold text-slate-900">
@@ -1451,22 +1780,17 @@ const AdminDashboard = () => {
               </button>
             </div>
             <form onSubmit={handleSpecialSubmit} className="space-y-5">
-              <div>
-                <label className={labelClass}>Product</label>
-                <select
-                  value={specialForm.product_id}
-                  onChange={(e) => setSpecialForm({ ...specialForm, product_id: e.target.value })}
-                  className={inputClass}
-                  required
-                >
-                  <option value="">Select a product</option>
-                  {products.map((product) => (
-                    <option key={product.id} value={product.id}>
-                      {product.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <ProductImagePicker
+                products={products}
+                categories={categories}
+                value={specialForm.product_id}
+                onChange={(id) => setSpecialForm({ ...specialForm, product_id: id })}
+                label="Product"
+                required
+              />
+              {!specialForm.product_id && (
+                <input tabIndex={-1} className="sr-only" required value="" onChange={() => {}} />
+              )}
               <div>
                 <label className={labelClass}>Special Label</label>
                 <input

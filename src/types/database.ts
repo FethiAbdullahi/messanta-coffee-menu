@@ -36,6 +36,8 @@ export interface Database {
           image_url: string | null
           image_urls?: string[]
           category_id: string
+          is_signature: boolean
+          signature_order: number
           created_at: string
           updated_at: string
         }
@@ -47,6 +49,8 @@ export interface Database {
           image_url?: string | null
           image_urls?: string[]
           category_id: string
+          is_signature?: boolean
+          signature_order?: number
           created_at?: string
           updated_at?: string
         }
@@ -58,6 +62,8 @@ export interface Database {
           image_url?: string | null
           image_urls?: string[]
           category_id?: string
+          is_signature?: boolean
+          signature_order?: number
           created_at?: string
           updated_at?: string
         }

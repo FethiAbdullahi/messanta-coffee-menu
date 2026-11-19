@@ -7,13 +7,88 @@ function generateTxRef(): string {
   return `messanta-${stamp}-${rand}`
 }
 
-export async function createOrder(items: CartItem[]): Promise<OrderWithItems> {
+function mapOrderRow(order: Record<string, unknown>, items: OrderWithItems['items']): OrderWithItems {
+  return {
+    ...(order as unknown as OrderWithItems),
+    subtotal: Number(order.subtotal),
+    total: Number(order.total),
+    table_number: order.table_number != null ? Number(order.table_number) : null,
+    order_type: order.order_type === 'takeaway' ? 'takeaway' : 'dine_in',
+    items,
+  }
+}
+
+const PAID_STATUSES = new Set([
+  'paid',
+  'accepted',
+  'preparing',
+  'ready',
+  'completed',
+])
+
+/** True only when DB says paid — never from a client-side assumption. */
+export function isOrderPaid(order: { status: string; paid_at?: string | null }): boolean {
+  return PAID_STATUSES.has(order.status) && Boolean(order.paid_at)
+}
+
+function functionsBaseUrl(): string {
+  const url = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(/\/$/, '')
+  if (!url) throw new Error('VITE_SUPABASE_URL is not configured')
+  return `${url}/functions/v1`
+}
+
+async function callEdgeFunction<T>(
+  name: string,
+  options?: { method?: string; body?: unknown; query?: string }
+): Promise<T> {
+  const anon = import.meta.env.VITE_SUPABASE_ANON_KEY as string
+  const method = options?.method || 'POST'
+  const qs = options?.query ? `?${options.query}` : ''
+  const res = await fetch(`${functionsBaseUrl()}/${name}${qs}`, {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${anon}`,
+      apikey: anon,
+    },
+    body: options?.body != null ? JSON.stringify(options.body) : undefined,
+  })
+  const json = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new Error(json.error || `Request failed (${res.status})`)
+  }
+  return json as T
+}
+
+export async function createOrder(
+  items: CartItem[],
+  options?: {
+    tableNumber?: number | null
+    orderType?: 'dine_in' | 'takeaway'
+    notes?: string | null
+    customerName?: string | null
+    customerPhone?: string | null
+    customerEmail?: string | null
+  }
+): Promise<OrderWithItems> {
   if (items.length === 0) {
     throw new Error('Cart is empty')
   }
 
   const subtotal = items.reduce((sum, i) => sum + i.price * i.quantity, 0)
   const txRef = generateTxRef()
+  const orderType = options?.orderType === 'takeaway' ? 'takeaway' : 'dine_in'
+  const tableNumber =
+    orderType === 'dine_in' &&
+    options?.tableNumber != null &&
+    options.tableNumber >= 1 &&
+    options.tableNumber <= 99
+      ? options.tableNumber
+      : null
+
+  if (orderType === 'dine_in' && tableNumber == null) {
+    throw new Error('NO_SERVICE_CONTEXT')
+  }
 
   const { data: order, error: orderError } = await supabase
     .from('orders')
@@ -23,6 +98,13 @@ export async function createOrder(items: CartItem[]): Promise<OrderWithItems> {
       subtotal,
       total: subtotal,
       currency: 'ETB',
+      table_number: tableNumber,
+      order_type: orderType,
+      notes: options?.notes ?? null,
+      customer_name: options?.customerName ?? null,
+      customer_phone: options?.customerPhone ?? null,
+      customer_email: options?.customerEmail ?? null,
+      payment_provider: 'chapa',
     })
     .select()
     .single()
@@ -49,16 +131,14 @@ export async function createOrder(items: CartItem[]): Promise<OrderWithItems> {
     throw new Error(itemsError.message)
   }
 
-  return {
-    ...order,
-    subtotal: Number(order.subtotal),
-    total: Number(order.total),
-    items: (insertedItems || []).map((i) => ({
+  return mapOrderRow(
+    order,
+    (insertedItems || []).map((i) => ({
       ...i,
       unit_price: Number(i.unit_price),
       line_total: Number(i.line_total),
-    })),
-  }
+    }))
+  )
 }
 
 export async function fetchOrderWithItems(orderId: string): Promise<OrderWithItems | null> {
@@ -75,27 +155,97 @@ export async function fetchOrderWithItems(orderId: string): Promise<OrderWithIte
     .select('*')
     .eq('order_id', orderId)
 
-  return {
-    ...order,
-    subtotal: Number(order.subtotal),
-    total: Number(order.total),
-    items: (items || []).map((i) => ({
+  return mapOrderRow(
+    order,
+    (items || []).map((i) => ({
       ...i,
       unit_price: Number(i.unit_price),
       line_total: Number(i.line_total),
-    })),
+    }))
+  )
+}
+
+/**
+ * Explicit test-only simulate — blocked for browsers.
+ * RPC is service_role only after migration 008; do not enable on production.
+ */
+export async function simulatePayment(_orderId: string): Promise<void> {
+  if (!isPaymentSimulateAllowed()) {
+    throw new Error('Payment simulation is disabled')
+  }
+  throw new Error(
+    'simulate_order_payment is service_role only. Use Chapa TEST checkout — never fake paid in production.'
+  )
+}
+
+/** Start Chapa via Supabase Edge Function (secret key never leaves Supabase). */
+export async function startChapaCheckout(input: {
+  orderId: string
+  phone: string
+  firstName?: string
+  lastName?: string
+  mode?: 'inline' | 'hosted'
+}): Promise<{
+  mode: 'inline' | 'hosted'
+  checkout_url?: string
+  tx_ref: string
+  order_id: string
+  amount?: string
+  currency?: string
+  mobile?: string
+  phone?: string
+  callback_url?: string
+  return_url?: string
+}> {
+  const json = await callEdgeFunction<{
+    mode?: 'inline' | 'hosted'
+    checkout_url?: string
+    tx_ref: string
+    order_id: string
+    amount?: string
+    currency?: string
+    mobile?: string
+    phone?: string
+    callback_url?: string
+    return_url?: string
+    error?: string
+  }>('chapa-initialize', {
+    body: {
+      orderId: input.orderId,
+      phone: input.phone,
+      firstName: input.firstName || 'Guest',
+      lastName: input.lastName || 'Customer',
+      mode: input.mode || 'hosted',
+    },
+  })
+  return {
+    mode: json.mode || (json.checkout_url ? 'hosted' : 'inline'),
+    ...json,
   }
 }
 
-/** Dev/test helper until Chapa webhook is wired */
-export async function simulatePayment(orderId: string): Promise<void> {
-  const { error } = await supabase.rpc('simulate_order_payment', {
-    p_order_id: orderId,
-  })
-
-  if (error) throw new Error(error.message)
+/** Ask Supabase Edge Function to verify with Chapa; only true if payment confirmed. */
+export async function verifyChapaReturn(orderId: string): Promise<boolean> {
+  try {
+    const json = await callEdgeFunction<{ paid?: boolean }>('chapa-verify', {
+      method: 'GET',
+      query: `order_id=${encodeURIComponent(orderId)}`,
+    })
+    return Boolean(json.paid)
+  } catch {
+    return false
+  }
 }
 
+export function isPaymentSimulateAllowed(): boolean {
+  return String(import.meta.env.VITE_ALLOW_PAYMENT_SIMULATE || '') === 'true'
+}
+
+/** Checkout is always routed through Supabase Edge Functions. */
 export function isChapaConfigured(): boolean {
-  return Boolean(import.meta.env.VITE_CHAPA_PUBLIC_KEY)
+  return Boolean(import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_ANON_KEY)
+}
+
+export function isChapaCheckoutReady(): boolean {
+  return isChapaConfigured()
 }

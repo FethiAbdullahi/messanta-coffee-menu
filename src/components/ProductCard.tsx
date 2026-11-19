@@ -1,17 +1,22 @@
 import { useState } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { useNavigate } from 'react-router-dom'
 import { Product, DailyDiscount, DailySpecial } from '../types/database'
-import { formatPrice, resolveProductImageUrl } from '../lib/utils'
-import { Star, ShoppingCart, Clock, ChevronLeft, ChevronRight } from 'lucide-react'
+import { formatPrice } from '../lib/utils'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import DiscountBadge, { SpecialBadge } from './DiscountBadge'
 import { calculateDiscountedPrice } from '../hooks/useSupabase'
 import { useCart } from '../context/CartContext'
+import { useTable } from '../context/TableContext'
+import { createOrder } from '../lib/orders'
 import toast from 'react-hot-toast'
+import ScanRequiredModal from './ScanRequiredModal'
+import MenuImage from './MenuImage'
 
 interface ProductCardProps {
   product: Product
   discount?: DailyDiscount | null
   special?: DailySpecial | null
+  priority?: boolean
 }
 
 function getGallery(product: Product): string[] {
@@ -21,12 +26,16 @@ function getGallery(product: Product): string[] {
   return []
 }
 
-const ProductCard = ({ product, discount, special }: ProductCardProps) => {
+const ProductCard = ({ product, discount, special, priority = false }: ProductCardProps) => {
   const discountedPrice = calculateDiscountedPrice(product.price, discount || null)
-  const hasDiscount = discount && discountedPrice < product.price
+  const hasDiscount = Boolean(discount && discountedPrice < product.price)
   const effectivePrice = hasDiscount ? discountedPrice : product.price
 
   const { addItem } = useCart()
+  const { tableNumber, hasServiceContext, isTakeaway } = useTable()
+  const navigate = useNavigate()
+  const [ordering, setOrdering] = useState(false)
+  const [scanOpen, setScanOpen] = useState(false)
   const [slide, setSlide] = useState(0)
 
   const gallery = getGallery(product)
@@ -44,155 +53,110 @@ const ProductCard = ({ product, discount, special }: ProductCardProps) => {
     toast.success(`${product.name} added to cart`)
   }
 
-  const prev = (e: React.MouseEvent) => {
-    e.stopPropagation()
-    setSlide((s) => (s - 1 + gallery.length) % gallery.length)
-  }
-
-  const next = (e: React.MouseEvent) => {
-    e.stopPropagation()
-    setSlide((s) => (s + 1) % gallery.length)
+  const handleOrderNow = async () => {
+    if (!hasServiceContext) {
+      setScanOpen(true)
+      return
+    }
+    setOrdering(true)
+    try {
+      const order = await createOrder([{ ...cartItem, quantity: 1 }], {
+        tableNumber: isTakeaway ? null : tableNumber,
+        orderType: isTakeaway ? 'takeaway' : 'dine_in',
+      })
+      navigate(`/order/checkout/${order.id}`)
+    } catch (err) {
+      const msg = (err as Error).message
+      if (msg === 'NO_SERVICE_CONTEXT') setScanOpen(true)
+      else toast.error(msg || 'Could not place order')
+    } finally {
+      setOrdering(false)
+    }
   }
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      whileHover={{
-        y: -10,
-        scale: 1.02,
-        transition: { duration: 0.2 },
-      }}
-      className="group relative bg-white rounded-3xl shadow-xl overflow-hidden hover:shadow-2xl transition-all duration-300 border border-gray-100"
-    >
-      <div className="relative aspect-square overflow-hidden bg-gradient-to-br from-amber-50 to-orange-50">
-        {currentSrc ? (
-          <AnimatePresence mode="wait">
-            <motion.img
-              key={currentSrc}
-              src={resolveProductImageUrl(currentSrc)}
-              alt={product.name}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              className="w-full h-full object-cover"
-              loading="eager"
-              decoding="async"
-            />
-          </AnimatePresence>
-        ) : (
-          <div className="w-full h-full flex items-center justify-center">
-            <span className="text-6xl opacity-60">☕</span>
-          </div>
-        )}
+    <article className="group flex flex-col bg-white overflow-hidden rounded-2xl border border-cream-200">
+      <div className="relative aspect-[4/5] overflow-hidden bg-cream-100">
+        <MenuImage
+          src={currentSrc}
+          alt={product.name}
+          priority={priority}
+          className="absolute inset-0 h-full w-full"
+        />
 
         {gallery.length > 1 && (
           <>
             <button
               type="button"
-              onClick={prev}
-              className="absolute left-2 top-1/2 -translate-y-1/2 z-10 p-1.5 rounded-full bg-black/40 text-white hover:bg-black/60 transition-colors"
+              onClick={(e) => {
+                e.stopPropagation()
+                setSlide((s) => (s - 1 + gallery.length) % gallery.length)
+              }}
+              className="absolute left-2 top-1/2 -translate-y-1/2 z-10 p-1.5 rounded-full bg-espresso-900/40 text-white hover:bg-espresso-900/60 transition-colors"
               aria-label="Previous image"
             >
-              <ChevronLeft className="h-4 w-4" />
+              <ChevronLeft className="h-4 w-4" strokeWidth={1.5} />
             </button>
             <button
               type="button"
-              onClick={next}
-              className="absolute right-2 top-1/2 -translate-y-1/2 z-10 p-1.5 rounded-full bg-black/40 text-white hover:bg-black/60 transition-colors"
+              onClick={(e) => {
+                e.stopPropagation()
+                setSlide((s) => (s + 1) % gallery.length)
+              }}
+              className="absolute right-2 top-1/2 -translate-y-1/2 z-10 p-1.5 rounded-full bg-espresso-900/40 text-white hover:bg-espresso-900/60 transition-colors"
               aria-label="Next image"
             >
-              <ChevronRight className="h-4 w-4" />
+              <ChevronRight className="h-4 w-4" strokeWidth={1.5} />
             </button>
-            <div className="absolute bottom-3 left-0 right-0 flex justify-center gap-1.5 z-10">
-              {gallery.map((_, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    setSlide(i)
-                  }}
-                  className={`h-1.5 rounded-full transition-all ${
-                    i === slide ? 'w-5 bg-white' : 'w-1.5 bg-white/50'
-                  }`}
-                  aria-label={`Image ${i + 1}`}
-                />
-              ))}
-            </div>
           </>
         )}
 
-        <div className="absolute top-4 left-4 flex flex-col space-y-2 z-10">
-          {hasDiscount && <DiscountBadge discount={discount} size="sm" />}
+        <div className="absolute top-3 left-3 flex flex-col gap-2 z-10">
+          {hasDiscount && discount && <DiscountBadge discount={discount} size="sm" />}
           {special && <SpecialBadge label={special.special_label} size="sm" />}
         </div>
       </div>
 
-      <div className="p-6">
-        <h3 className="text-xl font-sora font-bold text-gray-900 mb-3 group-hover:text-amber-600 transition-colors duration-200">
-          {product.name}
-        </h3>
+      <div className="flex flex-1 flex-col p-4 sm:p-5">
+        <div className="flex items-start justify-between gap-3 mb-1.5">
+          <h3 className="text-lg sm:text-xl font-display font-medium text-espresso-900 leading-snug">
+            {product.name}
+          </h3>
+          <span className="shrink-0 text-sm font-sans font-medium text-espresso-800 tabular-nums pt-1">
+            {formatPrice(effectivePrice)}
+          </span>
+        </div>
+
+        {hasDiscount && (
+          <p className="text-xs text-espresso-400 line-through mb-1">{formatPrice(product.price)}</p>
+        )}
 
         {product.description && (
-          <p className="text-gray-600 text-sm mb-4 line-clamp-2 font-sora font-light leading-relaxed">
+          <p className="text-sm text-espresso-500 font-sans font-light leading-relaxed line-clamp-2 mb-4">
             {product.description}
           </p>
         )}
 
-        <div className="flex items-center space-x-1 mb-4">
-          {[...Array(5)].map((_, i) => (
-            <Star key={i} className="h-4 w-4 fill-yellow-400 text-yellow-400" />
-          ))}
-          <span className="text-sm text-gray-500 font-sora font-medium ml-2">4.8</span>
-        </div>
-
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex flex-col">
-            {hasDiscount ? (
-              <>
-                <div className="flex items-center space-x-2">
-                  <span className="text-2xl font-sora font-bold text-red-600">
-                    {formatPrice(discountedPrice)}
-                  </span>
-                  <span className="text-lg font-sora font-medium text-gray-400 line-through">
-                    {formatPrice(product.price)}
-                  </span>
-                </div>
-                <span className="text-xs text-red-500 font-sora font-medium">Special Price!</span>
-              </>
-            ) : (
-              <>
-                <span className="text-2xl font-sora font-bold text-gray-900">
-                  {formatPrice(product.price)}
-                </span>
-                <span className="text-xs text-gray-500 font-sora font-light">per serving</span>
-              </>
-            )}
-          </div>
-        </div>
-
-        <div className="flex gap-2">
+        <div className="mt-auto flex gap-2 pt-1">
           <button
+            type="button"
             onClick={handleAddToCart}
-            className="flex-1 flex items-center justify-center gap-2 py-2.5 px-3 border-2 border-amber-400 text-amber-700 font-sora font-semibold rounded-xl hover:bg-amber-50 transition-colors text-sm"
+            className="flex-1 py-2.5 px-3 border border-espresso-300 text-espresso-800 font-sans font-medium rounded-xl hover:bg-cream-100 transition-colors text-sm"
           >
-            <ShoppingCart className="h-4 w-4" />
             Add
           </button>
           <button
             type="button"
-            disabled
-            title="Online ordering coming soon"
-            className="flex-1 flex items-center justify-center gap-1.5 py-2.5 px-2 bg-slate-200 text-slate-500 font-sora font-semibold rounded-xl cursor-not-allowed text-xs sm:text-sm"
+            onClick={handleOrderNow}
+            disabled={ordering}
+            className="flex-1 py-2.5 px-3 bg-espresso-800 text-cream-50 font-sans font-medium rounded-xl hover:bg-espresso-900 transition-colors text-sm disabled:opacity-60"
           >
-            <Clock className="h-4 w-4 shrink-0" />
-            <span className="leading-tight text-center">Order Now — Coming Soon</span>
+            {ordering ? '...' : 'Pay'}
           </button>
         </div>
       </div>
-    </motion.div>
+      <ScanRequiredModal open={scanOpen} onClose={() => setScanOpen(false)} />
+    </article>
   )
 }
 

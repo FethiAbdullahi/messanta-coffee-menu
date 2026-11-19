@@ -1,0 +1,11 @@
+# Supabase local / deploy settings for Edge Functions
+# Webhook must be callable by Chapa without a user JWT.
+
+[functions.chapa-webhook]
+verify_jwt = false
+
+[functions.chapa-initialize]
+verify_jwt = false
+
+[functions.chapa-verify]
+verify_jwt = false

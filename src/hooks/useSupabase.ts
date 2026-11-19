@@ -49,52 +49,128 @@ export function useProducts(categoryId?: string) {
   const [products, setProducts] = useState<Product[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  /** Category id the current `products` array belongs to — prevents cross-category flashes */
+  const [loadedCategoryId, setLoadedCategoryId] = useState<string | undefined | null>(null)
 
-  useEffect(() => {
-    fetchProducts()
-  }, [categoryId])
-
-  const fetchProducts = async () => {
+  const fetchProducts = async (forCategoryId?: string) => {
     try {
       setLoading(true)
-      
+      // Drop previous category items immediately so they never flash under a new title
+      setProducts([])
+      setLoadedCategoryId(null)
+
       if (isSupabaseConfigured()) {
         let query = supabase
           .from('products')
           .select('*')
           .order('name', { ascending: true })
 
-        if (categoryId) {
-          query = query.eq('category_id', categoryId)
+        if (forCategoryId) {
+          query = query.eq('category_id', forCategoryId)
         }
 
-        const { data, error } = await query
+        const { data, error: queryError } = await query
 
-        if (error) throw error
+        if (queryError) throw queryError
         setProducts(data || [])
+        setLoadedCategoryId(forCategoryId ?? null)
       } else {
-        // Match Supabase: same category filter + alphabetical order so home preview aligns with /category/:id
         let filteredProducts = [...demoProducts]
-        if (categoryId) {
-          filteredProducts = filteredProducts.filter((product) => product.category_id === categoryId)
+        if (forCategoryId) {
+          filteredProducts = filteredProducts.filter(
+            (product) => product.category_id === forCategoryId
+          )
         }
         filteredProducts.sort((a, b) => a.name.localeCompare(b.name))
         setProducts(filteredProducts)
+        setLoadedCategoryId(forCategoryId ?? null)
       }
-    } catch (err) {
+      setError(null)
+    } catch {
       let filteredProducts = [...demoProducts]
-      if (categoryId) {
-        filteredProducts = filteredProducts.filter((product) => product.category_id === categoryId)
+      if (forCategoryId) {
+        filteredProducts = filteredProducts.filter(
+          (product) => product.category_id === forCategoryId
+        )
       }
       filteredProducts.sort((a, b) => a.name.localeCompare(b.name))
       setProducts(filteredProducts)
+      setLoadedCategoryId(forCategoryId ?? null)
       setError(null)
     } finally {
       setLoading(false)
     }
   }
 
-  return { products, loading, error, refetch: fetchProducts }
+  useEffect(() => {
+    let cancelled = false
+
+    const run = async () => {
+      setLoading(true)
+      setProducts([])
+      setLoadedCategoryId(null)
+
+      try {
+        if (isSupabaseConfigured()) {
+          let query = supabase
+            .from('products')
+            .select('*')
+            .order('name', { ascending: true })
+
+          if (categoryId) {
+            query = query.eq('category_id', categoryId)
+          }
+
+          const { data, error: queryError } = await query
+          if (cancelled) return
+          if (queryError) throw queryError
+          setProducts(data || [])
+          setLoadedCategoryId(categoryId ?? null)
+        } else {
+          let filteredProducts = [...demoProducts]
+          if (categoryId) {
+            filteredProducts = filteredProducts.filter(
+              (product) => product.category_id === categoryId
+            )
+          }
+          filteredProducts.sort((a, b) => a.name.localeCompare(b.name))
+          if (cancelled) return
+          setProducts(filteredProducts)
+          setLoadedCategoryId(categoryId ?? null)
+        }
+        if (!cancelled) setError(null)
+      } catch {
+        if (cancelled) return
+        let filteredProducts = [...demoProducts]
+        if (categoryId) {
+          filteredProducts = filteredProducts.filter(
+            (product) => product.category_id === categoryId
+          )
+        }
+        filteredProducts.sort((a, b) => a.name.localeCompare(b.name))
+        setProducts(filteredProducts)
+        setLoadedCategoryId(categoryId ?? null)
+        setError(null)
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+
+    run()
+    return () => {
+      cancelled = true
+    }
+  }, [categoryId])
+
+  const productsMatchCategory =
+    !categoryId || loadedCategoryId === categoryId
+
+  return {
+    products: productsMatchCategory ? products : [],
+    loading: loading || !productsMatchCategory,
+    error,
+    refetch: () => fetchProducts(categoryId),
+  }
 }
 
 export function useDailyDiscounts() {

@@ -1,5 +1,5 @@
-import { motion, AnimatePresence } from 'framer-motion'
-import { X, Plus, Minus, Trash2, ShoppingBag } from 'lucide-react'
+import { AnimatePresence, motion } from 'framer-motion'
+import { X, Plus, Minus, Trash2 } from 'lucide-react'
 import { useCart } from '../context/CartContext'
 import { formatPrice } from '../lib/utils'
 
@@ -20,71 +20,71 @@ const CartDrawer = ({ open, onClose, onCheckout }: CartDrawerProps) => {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/50 z-[60]"
+            className="fixed inset-0 bg-espresso-900/40 z-[60]"
             onClick={onClose}
           />
           <motion.div
             initial={{ x: '100%' }}
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
-            transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-            className="fixed right-0 top-0 bottom-0 w-full max-w-md bg-white z-[70] shadow-2xl flex flex-col"
+            transition={{ duration: 0.25, ease: 'easeOut' }}
+            className="fixed right-0 top-0 bottom-0 w-full max-w-md bg-cream-50 z-[70] border-l border-cream-200 flex flex-col"
           >
-            <div className="flex items-center justify-between p-5 border-b border-gray-100">
-              <div className="flex items-center gap-3">
-                <ShoppingBag className="h-6 w-6 text-amber-600" />
-                <h2 className="text-xl font-sora font-bold text-gray-900">Your Order</h2>
-              </div>
+            <div className="flex items-center justify-between p-5 border-b border-cream-200">
+              <h2 className="text-xl font-display font-medium text-espresso-900">Your Order</h2>
               <button
                 onClick={onClose}
-                className="p-2 rounded-lg hover:bg-gray-100 transition-colors"
+                className="p-2 rounded-lg hover:bg-cream-200 transition-colors"
                 aria-label="Close cart"
               >
-                <X className="h-5 w-5 text-gray-500" />
+                <X className="h-5 w-5 text-espresso-500" strokeWidth={1.5} />
               </button>
             </div>
 
             <div className="flex-1 overflow-y-auto p-5">
               {items.length === 0 ? (
                 <div className="text-center py-16">
-                  <ShoppingBag className="h-16 w-16 text-gray-300 mx-auto mb-4" />
-                  <p className="text-gray-500 font-sora">Your cart is empty</p>
-                  <p className="text-sm text-gray-400 mt-1">Add items from the menu</p>
+                  <p className="text-espresso-500 font-sans font-light">Your cart is empty</p>
+                  <p className="text-sm text-espresso-400 mt-1 font-sans font-light">
+                    Add items from the menu
+                  </p>
                 </div>
               ) : (
-                <div className="space-y-4">
+                <div className="space-y-3">
                   {items.map((item) => (
                     <div
                       key={item.productId}
-                      className="flex items-center gap-4 p-4 bg-gray-50 rounded-xl"
+                      className="flex items-center gap-4 p-4 bg-white rounded-xl border border-cream-200"
                     >
                       <div className="flex-1 min-w-0">
-                        <p className="font-sora font-semibold text-gray-900 truncate">
+                        <p className="font-display font-medium text-espresso-900 truncate">
                           {item.name}
                         </p>
-                        <p className="text-sm text-amber-600 font-medium">
+                        <p className="text-sm text-espresso-600 font-sans">
                           {formatPrice(item.price)}
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
                         <button
                           onClick={() => updateQuantity(item.productId, item.quantity - 1)}
-                          className="p-1.5 rounded-lg bg-white border border-gray-200 hover:bg-gray-100"
+                          className="p-1.5 rounded-lg bg-cream-50 border border-cream-200 hover:bg-cream-100"
                         >
-                          <Minus className="h-4 w-4" />
+                          <Minus className="h-4 w-4 text-espresso-700" strokeWidth={1.5} />
                         </button>
-                        <span className="w-8 text-center font-semibold">{item.quantity}</span>
+                        <span className="w-8 text-center font-sans font-medium text-espresso-900">
+                          {item.quantity}
+                        </span>
                         <button
                           onClick={() => updateQuantity(item.productId, item.quantity + 1)}
-                          className="p-1.5 rounded-lg bg-white border border-gray-200 hover:bg-gray-100"
+                          className="p-1.5 rounded-lg bg-cream-50 border border-cream-200 hover:bg-cream-100"
                         >
-                          <Plus className="h-4 w-4" />
+                          <Plus className="h-4 w-4 text-espresso-700" strokeWidth={1.5} />
                         </button>
                         <button
                           onClick={() => removeItem(item.productId)}
-                          className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 ml-1"
+                          className="p-1.5 rounded-lg text-espresso-400 hover:text-espresso-800 hover:bg-cream-100 ml-1"
                         >
-                          <Trash2 className="h-4 w-4" />
+                          <Trash2 className="h-4 w-4" strokeWidth={1.5} />
                         </button>
                       </div>
                     </div>
@@ -94,18 +94,18 @@ const CartDrawer = ({ open, onClose, onCheckout }: CartDrawerProps) => {
             </div>
 
             {items.length > 0 && (
-              <div className="p-5 border-t border-gray-100 bg-gray-50">
+              <div className="p-5 border-t border-cream-200 bg-white">
                 <div className="flex justify-between items-center mb-4">
-                  <span className="text-gray-600 font-sora">Subtotal</span>
-                  <span className="text-2xl font-sora font-bold text-gray-900">
+                  <span className="text-espresso-600 font-sans font-light">Subtotal</span>
+                  <span className="text-2xl font-display font-medium text-espresso-900">
                     {formatPrice(subtotal)}
                   </span>
                 </div>
                 <button
                   onClick={onCheckout}
-                  className="w-full py-4 bg-gradient-to-r from-yellow-400 to-amber-500 text-black font-sora font-bold rounded-xl hover:from-yellow-500 hover:to-amber-600 transition-all shadow-lg"
+                  className="w-full py-4 bg-espresso-800 text-cream-50 font-sans font-medium rounded-xl hover:bg-espresso-900 transition-colors"
                 >
-                  Proceed to Pay
+                  Pay
                 </button>
               </div>
             )}

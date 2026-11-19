@@ -7,18 +7,36 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Harari-inspired color palette
+        cream: {
+          50: '#fbf8f3',
+          100: '#f5f0e8',
+          200: '#ebe3d6',
+          300: '#ddd2c0',
+        },
+        espresso: {
+          50: '#f4f1ee',
+          100: '#e4ddd6',
+          200: '#c9bdb0',
+          300: '#a89482',
+          400: '#8a7260',
+          500: '#6f5949',
+          600: '#5a463a',
+          700: '#46372e',
+          800: '#2f241e',
+          900: '#1c1512',
+        },
+        // Keep primary/secondary aliases for admin & legacy pages
         primary: {
-          50: '#fef7ed',
-          100: '#fdedd3',
-          200: '#fbd7a5',
-          300: '#f8b86d',
-          400: '#f59433',
-          500: '#f2760b',
-          600: '#e35d06',
-          700: '#bc4508',
-          800: '#95370e',
-          900: '#782f0f',
+          50: '#fbf8f3',
+          100: '#f5f0e8',
+          200: '#ebe3d6',
+          300: '#ddd2c0',
+          400: '#a89482',
+          500: '#6f5949',
+          600: '#5a463a',
+          700: '#46372e',
+          800: '#2f241e',
+          900: '#1c1512',
         },
         secondary: {
           50: '#f8f5f0',
@@ -43,17 +61,16 @@ export default {
           700: '#0369a1',
           800: '#075985',
           900: '#0c4a6e',
-        }
+        },
       },
       fontFamily: {
-        'sans': ['Sora', 'Inter', 'system-ui', 'sans-serif'],
-        'display': ['Playfair Display', 'serif'],
-        'sora': ['Sora', 'sans-serif'],
+        sans: ['Outfit', 'system-ui', 'sans-serif'],
+        display: ['Cormorant Garamond', 'Georgia', 'serif'],
+        sora: ['Outfit', 'system-ui', 'sans-serif'],
       },
       animation: {
         'fade-in': 'fadeIn 0.5s ease-in-out',
         'slide-up': 'slideUp 0.5s ease-out',
-        'bounce-slow': 'bounce 2s infinite',
       },
       keyframes: {
         fadeIn: {
@@ -61,7 +78,7 @@ export default {
           '100%': { opacity: '1' },
         },
         slideUp: {
-          '0%': { transform: 'translateY(20px)', opacity: '0' },
+          '0%': { transform: 'translateY(16px)', opacity: '0' },
           '100%': { transform: 'translateY(0)', opacity: '1' },
         },
       },

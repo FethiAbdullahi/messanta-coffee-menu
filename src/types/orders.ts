@@ -1,5 +1,6 @@
 export type OrderStatus =
   | 'pending_payment'
+  | 'payment_failed'
   | 'paid'
   | 'accepted'
   | 'preparing'
@@ -18,6 +19,24 @@ export interface Order {
   chapa_ref: string | null
   paid_at: string | null
   notes: string | null
+  table_number: number | null
+  order_type: 'dine_in' | 'takeaway'
+  customer_name: string | null
+  customer_phone: string | null
+  customer_email: string | null
+  payment_provider: string | null
+  payment_channel: string | null
+  payment_reference: string | null
+  payment_failed_at: string | null
+  accepted_at: string | null
+  preparing_at: string | null
+  ready_at: string | null
+  completed_at: string | null
+  cancelled_at: string | null
+  payment_webhook_at: string | null
+  payment_verified_at: string | null
+  payment_payload?: Record<string, unknown> | null
+  finance_snapshot?: Record<string, unknown> | null
   created_at: string
   updated_at: string
 }

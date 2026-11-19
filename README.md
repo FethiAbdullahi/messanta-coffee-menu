@@ -105,6 +105,24 @@ Menu photos ship in `public/menu/` with the repo so Vercel can serve `/menu/*.jp
 
 **Database:** Deploying the frontend does **not** insert products. Run the SQL seeds in Supabase SQL Editor (same project the env vars point to) if new items are missing.
 
+## Table QR ordering
+
+1. Run SQL: `supabase/migrations/005_order_table_number.sql`
+2. Generate PNGs: `npm run generate:table-qrs` → `public/print-qr/tables/table-01.png` … `table-15.png`
+3. Print sheet in browser: `/print/table-qrs`
+4. Each QR opens `/t/N` (locks session to that table). Orders include `table_number` on `/orders`.
+
+Chapa keys: add later when the merchant account is approved (`VITE_CHAPA_PUBLIC_KEY`).
+
+## Table QR ordering
+
+1. Run SQL: `supabase/migrations/005_order_table_number.sql`
+2. Generate PNGs: `npm run generate:table-qrs` → `public/print-qr/tables/table-01.png` … `table-15.png`
+3. Print sheet in browser: `/print/table-qrs`
+4. Each QR opens `/t/N` (locks session to that table). Orders include `table_number` on `/orders`.
+
+Chapa keys: add later when the merchant account is approved (`VITE_CHAPA_PUBLIC_KEY`).
+
 ## Adding new menu photos
 
 1. Put originals in `menu-photos/` (gitignored; keep filenames).

@@ -20,12 +20,22 @@ export function slugify(text: string): string {
     .replace(/^-+|-+$/g, '')
 }
 
+/** URL path for a menu category, e.g. Hot Drinks → /category/hot-drinks */
+export function categoryPath(name: string): string {
+  return `/category/${slugify(name)}`
+}
+
 /** Vite serves `public/` at site root — `public/foo.webp` must be `/foo.webp` for <img src>. */
 export function resolveProductImageUrl(url: string | null | undefined): string {
   if (!url?.trim()) return ''
   const u = url.trim()
   if (u.startsWith('http://') || u.startsWith('https://')) return u
-  if (u.startsWith('public/')) return `/${u.slice('public/'.length)}`
-  if (u.startsWith('/')) return u
-  return `/${u.replace(/^\.?\//, '')}`
+  let path = u
+  if (path.startsWith('public/')) path = `/${path.slice('public/'.length)}`
+  else if (!path.startsWith('/')) path = `/${path.replace(/^\.?\//, '')}`
+  // Prefer optimized local JPEGs when we generated them alongside legacy .webp assets
+  if (/\.webp$/i.test(path) && !path.includes('/menu/')) {
+    return path.replace(/\.webp$/i, '.jpg')
+  }
+  return path
 }

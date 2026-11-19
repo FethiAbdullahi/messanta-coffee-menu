@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "node ./node_modules/typescript/bin/tsc && node ./node_modules/vite/bin/vite.js build",
     "preview": "vite preview",
-    "generate:print-qr": "node scripts/generate-print-qr.mjs"
+    "generate:print-qr": "node scripts/generate-print-qr.mjs",
+    "generate:table-qrs": "node scripts/generate-table-qrs.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.39.0",
@@ -27,6 +28,7 @@
     "@types/qrcode.react": "^1.0.5",
     "@types/react": "^18.2.43",
     "@types/react-dom": "^18.2.17",
+    "@vercel/node": "^3.2.29",
     "@vitejs/plugin-react": "^4.2.1",
     "autoprefixer": "^10.4.16",
     "postcss": "^8.4.32",

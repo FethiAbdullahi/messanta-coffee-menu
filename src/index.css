@@ -4,10 +4,10 @@
 
 @layer base {
   * {
-    @apply border-gray-200;
+    @apply border-cream-200;
   }
   body {
-    @apply bg-white text-gray-900;
+    @apply bg-cream-50 text-espresso-900 antialiased;
   }
 }
 
