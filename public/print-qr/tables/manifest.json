@@ -1,6 +1,6 @@
 {
   "base": "https://messenta-coffee-menu.vercel.app",
-  "generatedAt": "2026-10-01T19:37:45.766Z",
+  "generatedAt": "2026-12-15T05:20:45.861Z",
   "tables": [
     {
       "table": 1,
@@ -76,6 +76,81 @@
       "table": 15,
       "url": "https://messenta-coffee-menu.vercel.app/t/15",
       "file": "print-qr/tables/table-15.png"
+    },
+    {
+      "table": 16,
+      "url": "https://messenta-coffee-menu.vercel.app/t/16",
+      "file": "print-qr/tables/table-16.png"
+    },
+    {
+      "table": 17,
+      "url": "https://messenta-coffee-menu.vercel.app/t/17",
+      "file": "print-qr/tables/table-17.png"
+    },
+    {
+      "table": 18,
+      "url": "https://messenta-coffee-menu.vercel.app/t/18",
+      "file": "print-qr/tables/table-18.png"
+    },
+    {
+      "table": 19,
+      "url": "https://messenta-coffee-menu.vercel.app/t/19",
+      "file": "print-qr/tables/table-19.png"
+    },
+    {
+      "table": 20,
+      "url": "https://messenta-coffee-menu.vercel.app/t/20",
+      "file": "print-qr/tables/table-20.png"
+    },
+    {
+      "table": 21,
+      "url": "https://messenta-coffee-menu.vercel.app/t/21",
+      "file": "print-qr/tables/table-21.png"
+    },
+    {
+      "table": 22,
+      "url": "https://messenta-coffee-menu.vercel.app/t/22",
+      "file": "print-qr/tables/table-22.png"
+    },
+    {
+      "table": 23,
+      "url": "https://messenta-coffee-menu.vercel.app/t/23",
+      "file": "print-qr/tables/table-23.png"
+    },
+    {
+      "table": 24,
+      "url": "https://messenta-coffee-menu.vercel.app/t/24",
+      "file": "print-qr/tables/table-24.png"
+    },
+    {
+      "table": 25,
+      "url": "https://messenta-coffee-menu.vercel.app/t/25",
+      "file": "print-qr/tables/table-25.png"
+    },
+    {
+      "table": 26,
+      "url": "https://messenta-coffee-menu.vercel.app/t/26",
+      "file": "print-qr/tables/table-26.png"
+    },
+    {
+      "table": 27,
+      "url": "https://messenta-coffee-menu.vercel.app/t/27",
+      "file": "print-qr/tables/table-27.png"
+    },
+    {
+      "table": 28,
+      "url": "https://messenta-coffee-menu.vercel.app/t/28",
+      "file": "print-qr/tables/table-28.png"
+    },
+    {
+      "table": 29,
+      "url": "https://messenta-coffee-menu.vercel.app/t/29",
+      "file": "print-qr/tables/table-29.png"
+    },
+    {
+      "table": 30,
+      "url": "https://messenta-coffee-menu.vercel.app/t/30",
+      "file": "print-qr/tables/table-30.png"
     },
     {
       "table": null,

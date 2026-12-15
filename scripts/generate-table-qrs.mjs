@@ -1,8 +1,9 @@
 /**
- * Generates print-ready QR PNGs for tables 1–15 + front-desk takeaway.
+ * Generates print-ready QR PNGs for tables 1–30 + front-desk takeaway.
  * Each QR opens the live menu with that service context locked in.
  *
  * Run: npm run generate:table-qrs
+ * Optional: npm run generate:table-qrs -- 40   (tables 1…40)
  */
 import QRCode from 'qrcode'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -14,7 +15,8 @@ const __dirname = dirname(fileURLToPath(import.meta.url))
 const root = join(__dirname, '..')
 const outDir = join(root, 'public', 'print-qr', 'tables')
 
-const TABLE_COUNT = 15
+const argCount = Number.parseInt(process.argv[2] || '', 10)
+const TABLE_COUNT = Number.isFinite(argCount) && argCount > 0 ? Math.min(argCount, 99) : 30
 const SIZE = 2048
 
 const qrOptions = {

@@ -3,7 +3,10 @@ import { useSearchParams, useLocation, useNavigate } from 'react-router-dom'
 
 const STORAGE_KEY = 'messanta_service_context'
 export const MIN_TABLE = 1
-export const MAX_TABLE = 15
+/** Highest table number guests can scan (raise when the café adds tables). */
+export const MAX_TABLE = 50
+/** Default set of printed table QRs (tables 1…N). */
+export const DEFAULT_TABLE_QR_COUNT = 30
 
 export type ServiceMode = 'table' | 'takeaway'
 
