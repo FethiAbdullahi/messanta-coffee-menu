@@ -39,26 +39,25 @@ const Header = ({ solid = false }: HeaderProps) => {
     >
       <div className="container mx-auto px-4 sm:px-6 py-3 sm:py-4">
         <div className="flex items-center justify-between gap-3">
-          <Link to="/" className="flex items-center gap-2.5 min-w-0">
+          <Link to="/" className="flex items-center gap-2.5 min-w-0" aria-label="Messanta Coffee home">
             <img
-              src="/Messenta.png"
-              alt="Messanta Coffee"
+              src="/messanta-mark.png"
+              alt=""
               className={cn(
-                'h-9 w-9 sm:h-10 sm:w-10 object-contain shrink-0 transition-opacity',
-                !(isScrolled || solid) && 'brightness-0 invert'
+                'h-9 w-9 sm:h-10 sm:w-10 object-contain shrink-0 rounded-sm',
+                !(isScrolled || solid) && 'ring-1 ring-white/35'
               )}
               loading="eager"
               decoding="async"
               fetchPriority="high"
             />
-            <span
-              className={cn(
-                'text-base sm:text-lg font-display font-medium tracking-wide truncate',
-                isScrolled || solid ? 'text-espresso-900' : 'text-white'
-              )}
-            >
-              Messanta Coffee
-            </span>
+            <img
+              src="/Messenta.png"
+              alt="Messanta Coffee"
+              className="h-7 sm:h-8 w-auto max-w-[min(48vw,200px)] object-contain object-left rounded-sm"
+              loading="eager"
+              decoding="async"
+            />
           </Link>
 
           <div className="flex items-center gap-2 sm:gap-3">

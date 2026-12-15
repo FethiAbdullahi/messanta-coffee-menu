@@ -53,22 +53,28 @@ const LandingPage = () => {
     <div className="min-h-screen bg-cream-50">
       <Header />
 
-      {/* Hero */}
-      <section id="home" className="relative h-[70vh] min-h-[420px] max-h-[640px] overflow-hidden">
+      {/* Hero — slightly taller café band; framed so Messanta sign stays in view */}
+      <section
+        id="home"
+        className="relative w-full aspect-[16/9] max-h-[min(52svh,520px)] min-h-[280px] sm:min-h-[320px] bg-espresso-900 overflow-hidden"
+      >
         <img
-          src="/delicious-coffee-cup-indoors.jpg"
-          alt=""
-          className="absolute inset-0 h-full w-full object-cover"
+          src="/messanta-hero.jpg"
+          alt="Messanta Coffee"
+          width={1024}
+          height={576}
+          className="absolute inset-0 h-full w-full object-cover object-[68%_22%]"
           loading="eager"
           decoding="async"
           fetchPriority="high"
+          sizes="100vw"
         />
-        <div className="absolute inset-0 bg-espresso-900/45" />
-        <div className="relative z-10 h-full flex flex-col justify-end pb-16 sm:pb-20 px-4 sm:px-6 container mx-auto">
-          <h1 className="font-display font-light text-white text-5xl sm:text-6xl md:text-7xl tracking-wide">
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-espresso-900/60 via-transparent to-espresso-900/10" />
+        <div className="absolute inset-x-0 bottom-0 z-10 px-4 sm:px-8 pb-5 sm:pb-7">
+          <h1 className="font-display font-light text-white text-3xl sm:text-4xl md:text-5xl tracking-wide drop-shadow-sm">
             Our Menu
           </h1>
-          <div className="mt-3 h-px w-16 bg-white/80" />
+          <div className="mt-2.5 h-px w-12 sm:w-14 bg-white/85" />
         </div>
       </section>
 

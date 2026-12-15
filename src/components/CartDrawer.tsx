@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { X, Plus, Minus, Trash2 } from 'lucide-react'
 import { useCart } from '../context/CartContext'
 import { formatPrice } from '../lib/utils'
+import { PAYMENTS_ENABLED } from '../lib/payments'
 
 interface CartDrawerProps {
   open: boolean
@@ -102,8 +103,11 @@ const CartDrawer = ({ open, onClose, onCheckout }: CartDrawerProps) => {
                   </span>
                 </div>
                 <button
+                  type="button"
                   onClick={onCheckout}
-                  className="w-full py-4 bg-espresso-800 text-cream-50 font-sans font-medium rounded-xl hover:bg-espresso-900 transition-colors"
+                  disabled={!PAYMENTS_ENABLED}
+                  title={!PAYMENTS_ENABLED ? 'Demo — payments coming soon' : undefined}
+                  className="w-full py-4 bg-espresso-800 text-cream-50 font-sans font-medium rounded-xl hover:bg-espresso-900 transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-espresso-800"
                 >
                   Pay
                 </button>

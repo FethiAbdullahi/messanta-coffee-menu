@@ -5,6 +5,7 @@ import { X, CreditCard, Loader2, Armchair, ShoppingBag } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { CartItem } from '../types/orders'
 import { createOrder } from '../lib/orders'
+import { PAYMENTS_ENABLED } from '../lib/payments'
 import { formatPrice } from '../lib/utils'
 import { useTable } from '../context/TableContext'
 import ScanRequiredModal from './ScanRequiredModal'
@@ -25,7 +26,7 @@ const CheckoutModal = ({ open, onClose, items, onSuccess }: CheckoutModalProps) 
   const total = items.reduce((sum, i) => sum + i.price * i.quantity, 0)
 
   const handlePay = async () => {
-    if (items.length === 0) return
+    if (!PAYMENTS_ENABLED || items.length === 0) return
     if (!hasServiceContext) {
       setScanOpen(true)
       return
@@ -120,9 +121,11 @@ const CheckoutModal = ({ open, onClose, items, onSuccess }: CheckoutModalProps) 
                         : 'Scan a table QR or the front-desk takeaway QR before paying.'}
                   </p>
                   <button
+                    type="button"
                     onClick={handlePay}
-                    disabled={loading}
-                    className="w-full py-4 bg-espresso-800 text-cream-50 font-sans font-medium rounded-xl hover:bg-espresso-900 transition-colors disabled:opacity-60 flex items-center justify-center gap-2"
+                    disabled={loading || !PAYMENTS_ENABLED}
+                    title={!PAYMENTS_ENABLED ? 'Demo — payments coming soon' : undefined}
+                    className="w-full py-4 bg-espresso-800 text-cream-50 font-sans font-medium rounded-xl hover:bg-espresso-900 transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-espresso-800 flex items-center justify-center gap-2"
                   >
                     {loading ? (
                       <Loader2 className="h-5 w-5 animate-spin" />

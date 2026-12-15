@@ -452,7 +452,7 @@ const OrdersDashboard = () => {
       <div className="min-h-screen relative flex items-center justify-center p-4 overflow-hidden bg-[#eef3f4]">
         <div
           className="absolute inset-0 bg-cover bg-center scale-105 opacity-35"
-          style={{ backgroundImage: "url('/delicious-coffee-cup-indoors.jpg')" }}
+          style={{ backgroundImage: "url('/messanta-hero.jpg')" }}
         />
         <div className="absolute inset-0 bg-gradient-to-br from-white/90 via-[#eef6f5]/92 to-[#dceae8]/95" />
         <div className="absolute -top-24 -left-24 h-72 w-72 rounded-full bg-teal-300/30 blur-3xl" />

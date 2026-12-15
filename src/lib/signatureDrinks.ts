@@ -29,5 +29,5 @@ export function categoryCoverImage(categoryName: string): string {
     return '/menu/chocolate-cake-1.jpg'
   }
   if (n.includes('food')) return '/menu/avocado-and-tuna-sandwich-1.jpg'
-  return '/delicious-coffee-cup-indoors.jpg'
+  return '/messanta-hero.jpg'
 }

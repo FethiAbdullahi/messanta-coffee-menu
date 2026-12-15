@@ -9,6 +9,7 @@ import CheckoutOrderHero, { resolveCheckoutTheme } from '../components/CheckoutO
 import ScanRequiredModal from '../components/ScanRequiredModal'
 import { useOrder } from '../hooks/useOrders'
 import { startChapaCheckout, isOrderPaid } from '../lib/orders'
+import { PAYMENTS_ENABLED } from '../lib/payments'
 import { formatPrice } from '../lib/utils'
 import { useTable } from '../context/TableContext'
 
@@ -45,7 +46,7 @@ const OrderCheckoutPage = () => {
   }, [order?.id])
 
   const handlePay = async () => {
-    if (!order) return
+    if (!PAYMENTS_ENABLED || !order) return
 
     if (!hasServiceContext && order.table_number == null && order.order_type !== 'takeaway') {
       setScanOpen(true)
@@ -229,9 +230,11 @@ const OrderCheckoutPage = () => {
               </div>
 
               <button
+                type="button"
                 onClick={handlePay}
-                disabled={paying}
-                className="w-full py-4 bg-slate-900 text-white font-sora font-bold rounded-xl hover:bg-slate-800 transition-all shadow-lg disabled:opacity-60 flex items-center justify-center gap-2"
+                disabled={paying || !PAYMENTS_ENABLED}
+                title={!PAYMENTS_ENABLED ? 'Demo — payments coming soon' : undefined}
+                className="w-full py-4 bg-slate-900 text-white font-sora font-bold rounded-xl hover:bg-slate-800 transition-all shadow-lg disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-slate-900 flex items-center justify-center gap-2"
               >
                 {paying ? (
                   <Loader2 className="h-5 w-5 animate-spin" />
