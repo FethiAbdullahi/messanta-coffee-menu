@@ -7,4 +7,4 @@
  */
 export const googlePlaceId = 'ChIJIQ1w0qGHSxYRPo9ePbStR_M'
 
-export const menuSiteUrl = 'https://messenta-coffee-menu.vercel.app'
+export const menuSiteUrl = 'https://messanta-coffee-menu.vercel.app'

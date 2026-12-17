@@ -11,7 +11,7 @@ source .env
 set +a
 
 REF="${SUPABASE_PROJECT_REF:-zzxafxlmafrbhnrluhti}"
-SITE="${PUBLIC_SITE_URL:-${VITE_PUBLIC_SITE_URL:-https://messenta-coffee-menu.vercel.app}}"
+SITE="${PUBLIC_SITE_URL:-${VITE_PUBLIC_SITE_URL:-https://messanta-coffee-menu.vercel.app}}"
 
 if [[ -z "${CHAPA_SECRET_KEY:-}" ]]; then
   echo "CHAPA_SECRET_KEY missing in .env" >&2

@@ -9,7 +9,7 @@ import { addTableQr, loadTableQrList } from '../lib/tableQrList'
 function siteBase() {
   return (
     (import.meta.env.VITE_PUBLIC_SITE_URL as string | undefined)?.replace(/\/$/, '') ||
-    (typeof window !== 'undefined' ? window.location.origin : 'https://messenta-coffee-menu.vercel.app')
+    (typeof window !== 'undefined' ? window.location.origin : 'https://messanta-coffee-menu.vercel.app')
   )
 }
 
