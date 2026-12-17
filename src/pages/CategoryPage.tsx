@@ -1,6 +1,6 @@
-import { useMemo } from 'react'
+import { useDeferredValue, useMemo, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, Search, X } from 'lucide-react'
 import Header from '../components/Header'
 import Footer from '../components/Footer'
 import ProductCard from '../components/ProductCard'
@@ -13,6 +13,8 @@ const CategoryPage = () => {
   const { categories, loading: categoriesLoading } = useCategories()
   const { discounts } = useDailyDiscounts()
   const { specials } = useDailySpecials()
+  const [searchQuery, setSearchQuery] = useState('')
+  const deferredQuery = useDeferredValue(searchQuery.trim().toLowerCase())
 
   const category = useMemo(() => {
     if (!categorySlug) return undefined
@@ -26,8 +28,14 @@ const CategoryPage = () => {
   // Only ever show products that belong to this category (belt + suspenders)
   const visibleProducts = useMemo(() => {
     if (!category) return []
-    return products.filter((p) => p.category_id === category.id)
-  }, [products, category])
+    const inCategory = products.filter((p) => p.category_id === category.id)
+    if (!deferredQuery) return inCategory
+    return inCategory.filter((p) => {
+      const name = p.name?.toLowerCase() || ''
+      const desc = p.description?.toLowerCase() || ''
+      return name.includes(deferredQuery) || desc.includes(deferredQuery)
+    })
+  }, [products, category, deferredQuery])
 
   const showLoading =
     categoriesLoading ||
@@ -88,6 +96,30 @@ const CategoryPage = () => {
               {category.description}
             </p>
           )}
+          <label className="relative block mt-6 max-w-md">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-espresso-400"
+              strokeWidth={1.5}
+            />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={`Search in ${category.name}…`}
+              className="w-full rounded-xl border border-cream-300 bg-white pl-10 pr-10 py-2.5 text-sm font-sans text-espresso-900 placeholder:text-espresso-400 focus:outline-none focus:ring-2 focus:ring-espresso-800/20 focus:border-espresso-400"
+              aria-label={`Search in ${category.name}`}
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-espresso-400 hover:text-espresso-800 hover:bg-cream-100"
+                aria-label="Clear search"
+              >
+                <X className="h-4 w-4" strokeWidth={1.5} />
+              </button>
+            )}
+          </label>
         </div>
       </section>
 
@@ -95,7 +127,9 @@ const CategoryPage = () => {
         <div className="container mx-auto px-4 sm:px-6">
           {visibleProducts.length === 0 ? (
             <p className="text-center text-sm font-sans font-light text-espresso-500 py-16">
-              No products in this category yet.
+              {deferredQuery
+                ? `No items match “${searchQuery.trim()}” in ${category.name}.`
+                : 'No products in this category yet.'}
             </p>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 sm:gap-8">
