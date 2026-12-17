@@ -9,3 +9,6 @@ verify_jwt = false
 
 [functions.chapa-verify]
 verify_jwt = false
+
+[functions.staff-advance-order]
+verify_jwt = false

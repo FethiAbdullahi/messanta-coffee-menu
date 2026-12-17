@@ -143,7 +143,7 @@ export function useOrdersDashboard() {
 
   const updateOrderStatus = async (orderId: string, status: OrderStatus) => {
     // Desk uses anon key + password gate — direct UPDATE is blocked by RLS.
-    // Prefer Edge Function (service role) so production Accept always works.
+    // Edge Function (service role) advances kitchen statuses on production.
     const base = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(
       /\/$/,
       ''
@@ -151,22 +151,28 @@ export function useOrdersDashboard() {
     const anon = import.meta.env.VITE_SUPABASE_ANON_KEY as string
     if (!base || !anon) throw new Error('Supabase is not configured')
 
-    const res = await fetch(`${base}/functions/v1/staff-advance-order`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${anon}`,
-        apikey: anon,
-      },
-      body: JSON.stringify({ orderId, status }),
-    })
+    let res: Response
+    try {
+      res = await fetch(`${base}/functions/v1/staff-advance-order`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${anon}`,
+          apikey: anon,
+        },
+        body: JSON.stringify({ orderId, status }),
+      })
+    } catch {
+      throw new Error('Could not reach order service — check connection and try again')
+    }
+
     const payload = (await res.json().catch(() => ({}))) as {
       error?: string
       order?: unknown
     }
 
     if (!res.ok || !payload.order) {
-      throw new Error(payload.error || 'Could not update order')
+      throw new Error(payload.error || `Could not update order (${res.status})`)
     }
 
     await fetchOrders()
