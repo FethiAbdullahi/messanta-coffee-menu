@@ -78,7 +78,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       meta: {
         order_id: order.id,
         order_number: order.order_number,
-        table_number: order.table_number,
+        order_type: order.order_type || 'takeaway',
+        ...(order.table_number != null ? { table_number: order.table_number } : {}),
       },
     })
 

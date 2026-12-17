@@ -51,6 +51,17 @@ export type ChapaInitResult = {
   tx_ref: string
 }
 
+function cleanMeta(meta?: Record<string, unknown>): Record<string, string | number | boolean> | undefined {
+  if (!meta) return undefined
+  const out: Record<string, string | number | boolean> = {}
+  for (const [k, v] of Object.entries(meta)) {
+    if (v === null || v === undefined) continue
+    if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') out[k] = v
+    else out[k] = String(v)
+  }
+  return Object.keys(out).length ? out : undefined
+}
+
 export async function chapaInitialize(params: {
   amount: number
   currency: string
@@ -64,28 +75,31 @@ export async function chapaInitialize(params: {
   meta?: Record<string, unknown>
 }): Promise<ChapaInitResult> {
   const secret = getChapaSecretKey()
+  const meta = cleanMeta(params.meta)
+  const payload: Record<string, unknown> = {
+    amount: String(params.amount),
+    currency: params.currency,
+    email: params.email,
+    first_name: params.first_name,
+    last_name: params.last_name,
+    phone_number: params.phone_number,
+    tx_ref: params.tx_ref,
+    callback_url: params.callback_url,
+    return_url: params.return_url,
+    customization: {
+      title: 'Messanta',
+      description: `Order ${params.tx_ref}`.slice(0, 50),
+    },
+  }
+  if (meta) payload.meta = meta
+
   const res = await fetch(`${CHAPA_BASE}/transaction/initialize`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${secret}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({
-      amount: String(params.amount),
-      currency: params.currency,
-      email: params.email,
-      first_name: params.first_name,
-      last_name: params.last_name,
-      phone_number: params.phone_number,
-      tx_ref: params.tx_ref,
-      callback_url: params.callback_url,
-      return_url: params.return_url,
-      customization: {
-        title: 'Messanta Coffee',
-        description: `Order ${params.tx_ref}`,
-      },
-      meta: params.meta,
-    }),
+    body: JSON.stringify(payload),
   })
 
   const json = (await res.json()) as {

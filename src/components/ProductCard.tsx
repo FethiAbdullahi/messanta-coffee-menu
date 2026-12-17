@@ -8,7 +8,7 @@ import { calculateDiscountedPrice } from '../hooks/useSupabase'
 import { useCart } from '../context/CartContext'
 import { useTable } from '../context/TableContext'
 import { createOrder } from '../lib/orders'
-import { PAYMENTS_ENABLED } from '../lib/payments'
+import { canUsePayments, paymentsDisabledReason } from '../lib/payments'
 import toast from 'react-hot-toast'
 import ScanRequiredModal from './ScanRequiredModal'
 import MenuImage from './MenuImage'
@@ -54,8 +54,11 @@ const ProductCard = ({ product, discount, special, priority = false }: ProductCa
     toast.success(`${product.name} added to cart`)
   }
 
+  const payAllowed = canUsePayments(isTakeaway)
+  const payBlockedTitle = paymentsDisabledReason(isTakeaway)
+
   const handleOrderNow = async () => {
-    if (!PAYMENTS_ENABLED) return
+    if (!payAllowed) return
     if (!hasServiceContext) {
       setScanOpen(true)
       return
@@ -150,8 +153,8 @@ const ProductCard = ({ product, discount, special, priority = false }: ProductCa
           <button
             type="button"
             onClick={handleOrderNow}
-            disabled={ordering || !PAYMENTS_ENABLED}
-            title={!PAYMENTS_ENABLED ? 'Demo — payments coming soon' : undefined}
+            disabled={ordering || !payAllowed}
+            title={payBlockedTitle}
             className="flex-1 py-2.5 px-3 bg-espresso-800 text-cream-50 font-sans font-medium rounded-xl hover:bg-espresso-900 transition-colors text-sm disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-espresso-800"
           >
             {ordering ? '...' : 'Pay'}

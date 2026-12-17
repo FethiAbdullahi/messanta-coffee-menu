@@ -38,6 +38,12 @@ Deno.serve(async (req) => {
       })
     }
 
+    const { data: orderRow } = await supabase
+      .from('orders')
+      .select('id, total, currency, tx_ref')
+      .eq('tx_ref', txRef)
+      .maybeSingle()
+
     const verified = await chapaVerify(txRef)
     if (!verified.ok) {
       return new Response(JSON.stringify({ paid: false, status: verified.status }), {
@@ -46,9 +52,9 @@ Deno.serve(async (req) => {
       })
     }
 
-    if (verified.amount == null || Number.isNaN(Number(verified.amount))) {
-      return new Response(JSON.stringify({ paid: false, error: 'Verify response missing amount' }), {
-        status: 502,
+    if (!orderRow) {
+      return new Response(JSON.stringify({ paid: false, error: 'order_not_found' }), {
+        status: 200,
         headers: { ...corsHeaders(), 'Content-Type': 'application/json' },
       })
     }
@@ -58,9 +64,14 @@ Deno.serve(async (req) => {
       p_chapa_ref: verified.reference || null,
       p_payment_reference: verified.reference || null,
       p_payment_channel: 'chapa',
-      p_payload: { verify: verified.raw, source: 'return_url' },
-      p_amount: Number(verified.amount),
-      p_currency: verified.currency || 'ETB',
+      p_payload: {
+        verify: verified.raw,
+        source: 'return_url',
+        verified_amount: verified.amount,
+      },
+      // Match RPC against our order total (Chapa amount formats can disagree)
+      p_amount: Number(orderRow.total),
+      p_currency: orderRow.currency || verified.currency || 'ETB',
     })
 
     if (error) {

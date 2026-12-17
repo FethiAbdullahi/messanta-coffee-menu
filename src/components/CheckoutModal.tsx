@@ -5,7 +5,7 @@ import { X, CreditCard, Loader2, Armchair, ShoppingBag } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { CartItem } from '../types/orders'
 import { createOrder } from '../lib/orders'
-import { PAYMENTS_ENABLED } from '../lib/payments'
+import { canUsePayments, paymentsDisabledReason } from '../lib/payments'
 import { formatPrice } from '../lib/utils'
 import { useTable } from '../context/TableContext'
 import ScanRequiredModal from './ScanRequiredModal'
@@ -24,9 +24,11 @@ const CheckoutModal = ({ open, onClose, items, onSuccess }: CheckoutModalProps) 
   const { tableNumber, hasServiceContext, isTakeaway } = useTable()
 
   const total = items.reduce((sum, i) => sum + i.price * i.quantity, 0)
+  const payAllowed = canUsePayments(isTakeaway)
+  const payBlockedTitle = paymentsDisabledReason(isTakeaway)
 
   const handlePay = async () => {
-    if (!PAYMENTS_ENABLED || items.length === 0) return
+    if (!payAllowed || items.length === 0) return
     if (!hasServiceContext) {
       setScanOpen(true)
       return
@@ -123,8 +125,8 @@ const CheckoutModal = ({ open, onClose, items, onSuccess }: CheckoutModalProps) 
                   <button
                     type="button"
                     onClick={handlePay}
-                    disabled={loading || !PAYMENTS_ENABLED}
-                    title={!PAYMENTS_ENABLED ? 'Demo — payments coming soon' : undefined}
+                    disabled={loading || !payAllowed}
+                    title={payBlockedTitle}
                     className="w-full py-4 bg-espresso-800 text-cream-50 font-sans font-medium rounded-xl hover:bg-espresso-900 transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-espresso-800 flex items-center justify-center gap-2"
                   >
                     {loading ? (

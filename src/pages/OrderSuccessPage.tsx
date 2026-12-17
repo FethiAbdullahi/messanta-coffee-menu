@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useParams, Link } from 'react-router-dom'
+import { useParams, Link, useSearchParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { CheckCircle, Loader2, Clock, ArrowLeft, XCircle, Armchair } from 'lucide-react'
 import Header from '../components/Header'
@@ -10,9 +10,16 @@ import { isOrderPaid, verifyChapaReturn } from '../lib/orders'
 
 const OrderSuccessPage = () => {
   const { orderId } = useParams<{ orderId: string }>()
+  const [searchParams] = useSearchParams()
   const { order, loading, refetch } = useOrder(orderId)
   const [verifying, setVerifying] = useState(false)
   const [verifyTried, setVerifyTried] = useState(false)
+
+  const chapaTxFromUrl =
+    searchParams.get('trx_ref') ||
+    searchParams.get('tx_ref') ||
+    searchParams.get('merchant_reference') ||
+    undefined
 
   // After Chapa return: ask server to verify. Never mark paid in the browser.
   useEffect(() => {
@@ -30,7 +37,8 @@ const OrderSuccessPage = () => {
     ;(async () => {
       setVerifying(true)
       try {
-        await verifyChapaReturn(orderId)
+        // Prefer Chapa query tx_ref when present; else look up by order id
+        await verifyChapaReturn(orderId, chapaTxFromUrl || order.tx_ref || undefined)
         if (!cancelled) await refetch()
       } catch {
         /* stay on awaiting */
@@ -45,7 +53,7 @@ const OrderSuccessPage = () => {
     return () => {
       cancelled = true
     }
-  }, [orderId, order, verifyTried, refetch])
+  }, [orderId, order, verifyTried, refetch, chapaTxFromUrl])
 
   if (loading || (verifying && !verifyTried)) {
     return (
@@ -163,7 +171,10 @@ const OrderSuccessPage = () => {
                   onClick={async () => {
                     setVerifying(true)
                     try {
-                      await verifyChapaReturn(order.id)
+                      await verifyChapaReturn(
+                        order.id,
+                        chapaTxFromUrl || order.tx_ref || undefined
+                      )
                       await refetch()
                     } finally {
                       setVerifying(false)

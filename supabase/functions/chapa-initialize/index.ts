@@ -13,10 +13,11 @@ import {
   toInlineMobile,
 } from '../_shared/chapa.ts'
 
+/** Chapa merchant refs should stay short (dashboard showed N/A with long refs). */
 function freshTxRef(): string {
   const stamp = Date.now().toString(36)
-  const rand = Math.random().toString(36).slice(2, 8)
-  return `messanta-${stamp}-${rand}`
+  const rand = Math.random().toString(36).slice(2, 6)
+  return `ms${stamp}${rand}`.slice(0, 20)
 }
 
 function amountForChapa(total: unknown): string {
@@ -130,10 +131,18 @@ Deno.serve(async (req) => {
     if (!site) {
       throw new Error('PUBLIC_SITE_URL secret is required for return_url')
     }
+    if (/localhost|127\.0\.0\.1/i.test(site)) {
+      console.warn(
+        '[chapa-initialize] PUBLIC_SITE_URL is localhost — guests will not return to production success page; set the live HTTPS URL in Edge Function secrets'
+      )
+    }
 
     const projectUrl = Deno.env.get('SUPABASE_URL')!.replace(/\/$/, '')
     const webhookUrl = `${projectUrl}/functions/v1/chapa-webhook`
     const returnUrl = `${site}/order/success/${order.id}`
+    // callback_url must not 500 — use the success page (SPA always 200).
+    // Kitchen release still happens via: return page verify + Dashboard POST webhook.
+    const callbackUrl = returnUrl
 
     if (mode === 'inline') {
       return new Response(
@@ -155,6 +164,14 @@ Deno.serve(async (req) => {
       )
     }
 
+    const meta: Record<string, unknown> = {
+      order_id: order.id,
+      order_number: order.order_number,
+      order_type: order.order_type || 'takeaway',
+    }
+    // Never send null — Chapa payment-submit has returned 500 with null meta values
+    if (order.table_number != null) meta.table_number = order.table_number
+
     const init = await chapaInitialize({
       amount: Number(amount),
       currency: order.currency || 'ETB',
@@ -163,14 +180,9 @@ Deno.serve(async (req) => {
       last_name: lastName,
       phone_number: chapaPhone,
       tx_ref: txRef,
-      callback_url: webhookUrl,
+      callback_url: callbackUrl,
       return_url: returnUrl,
-      meta: {
-        order_id: order.id,
-        order_number: order.order_number,
-        table_number: order.table_number,
-        order_type: order.order_type,
-      },
+      meta,
     })
 
     return new Response(

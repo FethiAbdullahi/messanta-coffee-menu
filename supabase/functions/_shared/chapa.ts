@@ -68,6 +68,18 @@ export async function verifyChapaWebhookSignature(
   )
 }
 
+/** Drop null/undefined meta — Chapa’s checkout has 500’d on null fields (e.g. table_number). */
+function cleanMeta(meta?: Record<string, unknown>): Record<string, string | number | boolean> | undefined {
+  if (!meta) return undefined
+  const out: Record<string, string | number | boolean> = {}
+  for (const [k, v] of Object.entries(meta)) {
+    if (v === null || v === undefined) continue
+    if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') out[k] = v
+    else out[k] = String(v)
+  }
+  return Object.keys(out).length ? out : undefined
+}
+
 export async function chapaInitialize(params: {
   amount: number
   currency: string
@@ -76,38 +88,41 @@ export async function chapaInitialize(params: {
   last_name: string
   phone_number: string
   tx_ref: string
-  callback_url: string
+  /** Optional. Prefer same as return_url — a failing callback_url makes Chapa show 500 after a successful pay. */
+  callback_url?: string
   return_url: string
   meta?: Record<string, unknown>
 }): Promise<{ checkout_url: string; tx_ref: string }> {
   const secret = getChapaSecretKey()
+  // Chapa title max ~16 chars; keep description short
+  const title = 'Messanta'
+  const description = `Order ${params.tx_ref}`.slice(0, 50)
+  const meta = cleanMeta(params.meta)
+
+  const payload: Record<string, unknown> = {
+    amount: String(params.amount),
+    currency: params.currency,
+    email: params.email,
+    first_name: params.first_name,
+    last_name: params.last_name,
+    // Must be 09xxxxxxxx / 07xxxxxxxx (10 digits) for checkout prefill
+    phone_number: params.phone_number,
+    tx_ref: params.tx_ref,
+    return_url: params.return_url,
+    customization: { title, description },
+  }
+  // Use a URL that always returns 200 to browsers/crawlers (app success page).
+  // Do NOT point this at an API that can 500 — Chapa surfaces that as payment-submit 500.
+  if (params.callback_url) payload.callback_url = params.callback_url
+  if (meta) payload.meta = meta
+
   const res = await fetch(`${CHAPA_BASE}/transaction/initialize`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${secret}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({
-      amount: String(params.amount),
-      currency: params.currency,
-      email: params.email,
-      first_name: params.first_name,
-      last_name: params.last_name,
-      // Must be 09xxxxxxxx / 07xxxxxxxx (10 digits) for checkout prefill
-      phone_number: params.phone_number,
-      tx_ref: params.tx_ref,
-      callback_url: params.callback_url,
-      return_url: params.return_url,
-      customization: {
-        title: 'Messanta Coffee',
-        description: `Order ${params.tx_ref}`,
-      },
-      meta: {
-        // Prefer locking the prefilled phone so guests don't re-type it
-        disable_phone_edit: true,
-        ...(params.meta || {}),
-      },
-    }),
+    body: JSON.stringify(payload),
   })
 
   const json = await res.json()

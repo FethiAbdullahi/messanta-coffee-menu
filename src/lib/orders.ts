@@ -3,8 +3,8 @@ import { CartItem, OrderWithItems } from '../types/orders'
 
 function generateTxRef(): string {
   const stamp = Date.now().toString(36)
-  const rand = Math.random().toString(36).slice(2, 8)
-  return `messanta-${stamp}-${rand}`
+  const rand = Math.random().toString(36).slice(2, 6)
+  return `ms${stamp}${rand}`.slice(0, 20)
 }
 
 function mapOrderRow(order: Record<string, unknown>, items: OrderWithItems['items']): OrderWithItems {
@@ -225,11 +225,14 @@ export async function startChapaCheckout(input: {
 }
 
 /** Ask Supabase Edge Function to verify with Chapa; only true if payment confirmed. */
-export async function verifyChapaReturn(orderId: string): Promise<boolean> {
+export async function verifyChapaReturn(orderId: string, txRef?: string): Promise<boolean> {
   try {
+    const params = new URLSearchParams()
+    if (orderId) params.set('order_id', orderId)
+    if (txRef) params.set('tx_ref', txRef)
     const json = await callEdgeFunction<{ paid?: boolean }>('chapa-verify', {
       method: 'GET',
-      query: `order_id=${encodeURIComponent(orderId)}`,
+      query: params.toString(),
     })
     return Boolean(json.paid)
   } catch {

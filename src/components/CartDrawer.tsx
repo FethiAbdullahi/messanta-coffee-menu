@@ -2,7 +2,8 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { X, Plus, Minus, Trash2 } from 'lucide-react'
 import { useCart } from '../context/CartContext'
 import { formatPrice } from '../lib/utils'
-import { PAYMENTS_ENABLED } from '../lib/payments'
+import { canUsePayments, paymentsDisabledReason } from '../lib/payments'
+import { useTable } from '../context/TableContext'
 
 interface CartDrawerProps {
   open: boolean
@@ -12,6 +13,9 @@ interface CartDrawerProps {
 
 const CartDrawer = ({ open, onClose, onCheckout }: CartDrawerProps) => {
   const { items, subtotal, updateQuantity, removeItem } = useCart()
+  const { isTakeaway } = useTable()
+  const payAllowed = canUsePayments(isTakeaway)
+  const payBlockedTitle = paymentsDisabledReason(isTakeaway)
 
   return (
     <AnimatePresence>
@@ -105,8 +109,8 @@ const CartDrawer = ({ open, onClose, onCheckout }: CartDrawerProps) => {
                 <button
                   type="button"
                   onClick={onCheckout}
-                  disabled={!PAYMENTS_ENABLED}
-                  title={!PAYMENTS_ENABLED ? 'Demo — payments coming soon' : undefined}
+                  disabled={!payAllowed}
+                  title={payBlockedTitle}
                   className="w-full py-4 bg-espresso-800 text-cream-50 font-sans font-medium rounded-xl hover:bg-espresso-900 transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-espresso-800"
                 >
                   Pay
