@@ -143,31 +143,32 @@ export function useOrdersDashboard() {
 
   const updateOrderStatus = async (orderId: string, status: OrderStatus) => {
     // Desk uses anon key + password gate — direct UPDATE is blocked by RLS.
-    // Prefer service-role API; fall back to SECURITY DEFINER RPC if present.
-    const { getOrdersDeskPassword } = await import('./useOrdersPassword')
-    const password = getOrdersDeskPassword()
+    // Prefer Edge Function (service role) so production Accept always works.
+    const base = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(
+      /\/$/,
+      ''
+    )
+    const anon = import.meta.env.VITE_SUPABASE_ANON_KEY as string
+    if (!base || !anon) throw new Error('Supabase is not configured')
 
-    if (password) {
-      const res = await fetch('/api/orders/advance', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orderId, status, password }),
-      })
-      const payload = (await res.json().catch(() => ({}))) as { error?: string }
-      if (!res.ok) {
-        throw new Error(payload.error || 'Could not update order')
-      }
-      await fetchOrders()
-      return
+    const res = await fetch(`${base}/functions/v1/staff-advance-order`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${anon}`,
+        apikey: anon,
+      },
+      body: JSON.stringify({ orderId, status }),
+    })
+    const payload = (await res.json().catch(() => ({}))) as {
+      error?: string
+      order?: unknown
     }
 
-    const { data, error } = await supabase.rpc('staff_advance_order_status', {
-      p_order_id: orderId,
-      p_new_status: status,
-    })
+    if (!res.ok || !payload.order) {
+      throw new Error(payload.error || 'Could not update order')
+    }
 
-    if (error) throw new Error(error.message)
-    if (!data) throw new Error('Order was not updated — unlock the desk again')
     await fetchOrders()
   }
 

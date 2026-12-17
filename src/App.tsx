@@ -56,6 +56,8 @@ function App() {
               <Routes>
                 <Route path="/" element={<LandingPage />} />
                 <Route path="/t/takeaway" element={<LandingPage />} />
+                <Route path="/t/takaway" element={<LandingPage />} />
+                <Route path="/t/takeyaway" element={<LandingPage />} />
                 <Route path="/t/:tableNumber" element={<LandingPage />} />
                 <Route path="/category/:categorySlug" element={<CategoryPage />} />
                 <Route path="/admin" element={<AdminDashboard />} />

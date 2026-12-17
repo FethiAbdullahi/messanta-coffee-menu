@@ -155,9 +155,9 @@
     {
       "table": null,
       "type": "takeaway",
-      "url": "https://messanta-coffee-menu.vercel.app/t/takeaway",
+      "url": "https://menu.messanta.com/t/takeaway",
       "file": "print-qr/tables/takeaway.png"
     }
   ],
-  "takeaway": "https://messanta-coffee-menu.vercel.app/t/takeaway"
+  "takeaway": "https://menu.messanta.com/t/takeaway"
 }

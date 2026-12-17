@@ -125,6 +125,22 @@ export function useTable() {
   return ctx
 }
 
+/** Common misspellings printed on QR stickers still unlock takeaway pay. */
+const TAKEAWAY_SLUGS = new Set([
+  'takeaway',
+  'takaway',
+  'take-away',
+  'take_away',
+  'takeayway',
+  'takeyaway',
+])
+
+function isTakeawaySlug(value: string | null | undefined): boolean {
+  if (!value) return false
+  const normalized = value.trim().toLowerCase().replace(/\s+/g, '')
+  return TAKEAWAY_SLUGS.has(normalized)
+}
+
 /** Captures /t/:n, /t/takeaway, or ?table=n / ?mode=takeaway into session. */
 export function TableSessionSync() {
   const [searchParams] = useSearchParams()
@@ -133,13 +149,15 @@ export function TableSessionSync() {
   const { setTableNumber, setTakeaway } = useTable()
 
   useEffect(() => {
-    const takeawayPath = /^\/t\/takeaway\/?$/i.test(location.pathname)
+    const slugMatch = location.pathname.match(/^\/t\/([^/]+)\/?$/i)
+    const pathSlug = slugMatch?.[1] ?? ''
+    const takeawayPath = isTakeawaySlug(pathSlug)
     const pathMatch = location.pathname.match(/^\/t\/(\d+)\/?$/)
     const fromPath = pathMatch ? parseTable(pathMatch[1]) : null
     const fromQuery = parseTable(searchParams.get('table'))
     const modeQuery = (searchParams.get('mode') || '').toLowerCase()
 
-    if (takeawayPath || modeQuery === 'takeaway') {
+    if (takeawayPath || isTakeawaySlug(modeQuery)) {
       setTakeaway()
       navigate('/', { replace: true })
       return
