@@ -118,8 +118,9 @@ export function useOrdersDashboard() {
   useEffect(() => {
     fetchOrders()
 
+    // Unique channel per tab so multiple station tablets don't collide
     const channel = supabase
-      .channel('orders-dashboard')
+      .channel(`orders-dashboard-${Math.random().toString(36).slice(2, 9)}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'orders' },
@@ -129,18 +130,44 @@ export function useOrdersDashboard() {
       )
       .subscribe()
 
+    // Polling backup — kitchen/barista tablets must pick up Accept even if realtime lags
+    const poll = window.setInterval(() => {
+      void fetchOrders()
+    }, 3000)
+
     return () => {
+      window.clearInterval(poll)
       supabase.removeChannel(channel)
     }
   }, [fetchOrders])
 
   const updateOrderStatus = async (orderId: string, status: OrderStatus) => {
-    const { error } = await supabase
-      .from('orders')
-      .update({ status })
-      .eq('id', orderId)
+    // Desk uses anon key + password gate — direct UPDATE is blocked by RLS.
+    // Prefer service-role API; fall back to SECURITY DEFINER RPC if present.
+    const { getOrdersDeskPassword } = await import('./useOrdersPassword')
+    const password = getOrdersDeskPassword()
+
+    if (password) {
+      const res = await fetch('/api/orders/advance', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId, status, password }),
+      })
+      const payload = (await res.json().catch(() => ({}))) as { error?: string }
+      if (!res.ok) {
+        throw new Error(payload.error || 'Could not update order')
+      }
+      await fetchOrders()
+      return
+    }
+
+    const { data, error } = await supabase.rpc('staff_advance_order_status', {
+      p_order_id: orderId,
+      p_new_status: status,
+    })
 
     if (error) throw new Error(error.message)
+    if (!data) throw new Error('Order was not updated — unlock the desk again')
     await fetchOrders()
   }
 

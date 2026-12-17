@@ -1,5 +1,5 @@
-import { useState, useEffect, useMemo } from 'react'
-import { Link } from 'react-router-dom'
+import { useState, useEffect, useMemo, useRef } from 'react'
+import { Link, Navigate, useParams } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   Clock,
@@ -20,12 +20,28 @@ import {
   EyeOff,
   LogOut,
   Lock,
+  Coffee,
+  Volume2,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useOrdersDashboard } from '../hooks/useOrders'
 import { useOrdersPassword } from '../hooks/useOrdersPassword'
-import { OrderStatus, OrderWithItems } from '../types/orders'
+import { useCategories, useProducts } from '../hooks/useSupabase'
+import { OrderItem, OrderStatus, OrderWithItems } from '../types/orders'
 import { formatPrice } from '../lib/utils'
+import {
+  StationId,
+  STATION_META,
+  filterItemsForStation,
+  orderHasStation,
+} from '../lib/orderStations'
+import {
+  ensureNotifyPermission,
+  notifyNewOrder,
+  OrderAlertPayload,
+  unlockOrderAudio,
+} from '../lib/orderNotify'
+import { publishStationAlert, subscribeStationAlerts } from '../lib/orderAlertBus'
 
 const COLUMNS: {
   status: OrderStatus
@@ -83,10 +99,38 @@ const NEXT_STATUS: Partial<Record<OrderStatus, OrderStatus>> = {
 
 const ACTION_LABELS: Partial<Record<OrderStatus, string>> = {
   paid: 'Accept',
-  accepted: 'Start kitchen',
+  accepted: 'Start',
   preparing: 'Mark ready',
   ready: 'Serve & complete',
 }
+
+const KITCHEN_COLUMNS = COLUMNS.filter((c) => c.status !== 'paid').map((col) => {
+  if (col.status === 'accepted') {
+    return { ...col, label: 'Accepted', subtitle: 'Start cooking', icon: Bell }
+  }
+  if (col.status === 'preparing') {
+    return { ...col, label: 'Cooking', subtitle: 'In progress', icon: ChefHat }
+  }
+  if (col.status === 'ready') {
+    return { ...col, label: 'Ready', subtitle: 'Serve guest', icon: Package }
+  }
+  return col
+})
+
+const BARISTA_COLUMNS = COLUMNS.filter((c) => c.status !== 'paid').map((col) => {
+  if (col.status === 'accepted') {
+    return { ...col, label: 'Accepted', subtitle: 'Start drinks', icon: Bell }
+  }
+  if (col.status === 'preparing') {
+    return { ...col, label: 'Making drinks', subtitle: 'In progress', icon: Coffee }
+  }
+  if (col.status === 'ready') {
+    return { ...col, label: 'Ready', subtitle: 'Serve guest', icon: Package }
+  }
+  return col
+})
+
+type DeskAlert = OrderAlertPayload & { id: string }
 
 function formatTime(dateStr: string): string {
   return new Date(dateStr).toLocaleTimeString('en-ET', {
@@ -104,10 +148,6 @@ function timeAgo(dateStr: string): string {
   return `${hrs}h ${mins % 60}m`
 }
 
-function itemCount(order: OrderWithItems): number {
-  return order.items.reduce((sum, i) => sum + i.quantity, 0)
-}
-
 function csvEscape(value: string | null | undefined): string {
   const s = String(value ?? '')
   if (/[",\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`
@@ -120,16 +160,23 @@ function OrderCard({
   loading,
   rail,
   btnClass,
+  displayItems,
+  stationNote,
+  showActions = true,
 }: {
   order: OrderWithItems
   onAction: (id: string, status: OrderStatus) => void
   loading: string | null
   rail: string
   btnClass: string
+  displayItems?: OrderItem[]
+  stationNote?: string
+  showActions?: boolean
 }) {
   const next = NEXT_STATUS[order.status]
   const actionLabel = ACTION_LABELS[order.status]
-  const count = itemCount(order)
+  const lines = displayItems ?? order.items
+  const count = lines.reduce((sum, i) => sum + i.quantity, 0)
   const [showFinance, setShowFinance] = useState(false)
 
   return (
@@ -190,8 +237,14 @@ function OrderCard({
           </div>
         </div>
 
+        {stationNote && (
+          <p className="mb-2 text-[11px] font-sora font-semibold uppercase tracking-wider text-teal-700">
+            {stationNote}
+          </p>
+        )}
+
         <div className="space-y-2 rounded-xl bg-slate-50/90 border border-slate-100 p-3">
-          {order.items.map((item) => (
+          {lines.map((item) => (
             <div key={item.id} className="flex items-start justify-between gap-3 text-sm">
               <div className="flex items-start gap-2 min-w-0">
                 <span className="shrink-0 flex h-6 w-6 items-center justify-center rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700">
@@ -256,13 +309,15 @@ function OrderCard({
         )}
       </div>
 
-      {next && actionLabel && (
+      {showActions && next && actionLabel && (
         <div className="px-4 pb-4">
           <button
+            type="button"
             onClick={() => onAction(order.id, next)}
             disabled={Boolean(loading)}
             className={`w-full py-3 rounded-xl font-sora font-semibold text-sm transition-all disabled:opacity-50 flex items-center justify-center gap-2 shadow-md ${btnClass}`}
           >
+            {loading === order.id ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             {actionLabel}
             <ArrowRight className="h-4 w-4 opacity-80" />
           </button>
@@ -273,6 +328,10 @@ function OrderCard({
 }
 
 const OrdersDashboard = () => {
+  const { station: stationParam } = useParams<{ station: string }>()
+  const station = (stationParam as StationId) || 'cashier'
+  const stationValid = Boolean(STATION_META[station])
+
   const {
     isAuthenticated,
     loading: authLoading,
@@ -280,6 +339,8 @@ const OrdersDashboard = () => {
     signOut,
   } = useOrdersPassword()
   const { orders, loading: ordersLoading, updateOrderStatus, refetch } = useOrdersDashboard()
+  const { categories } = useCategories()
+  const { products } = useProducts()
   const [actionLoading, setActionLoading] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [now, setNow] = useState(new Date())
@@ -288,11 +349,91 @@ const OrdersDashboard = () => {
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [loginLoading, setLoginLoading] = useState(false)
+  const [deskAlert, setDeskAlert] = useState<DeskAlert | null>(null)
+  const prevStatusById = useRef<Map<string, OrderStatus>>(new Map())
+  const statusPrimed = useRef(false)
+  const alertTimer = useRef<number | null>(null)
+  const alertedKeys = useRef<Set<string>>(new Set())
+
+  const categoryByProductId = useMemo(() => {
+    const catName = new Map(categories.map((c) => [c.id, c.name]))
+    const map = new Map<string, string>()
+    for (const p of products) {
+      const name = catName.get(p.category_id)
+      if (name) map.set(p.id, name)
+    }
+    return map
+  }, [categories, products])
 
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 30_000)
     return () => clearInterval(t)
   }, [])
+
+  // Unlock sound + notifications on first interaction after unlock
+  useEffect(() => {
+    if (!isAuthenticated) return
+    const arm = () => {
+      unlockOrderAudio()
+      void ensureNotifyPermission()
+      window.removeEventListener('pointerdown', arm)
+    }
+    window.addEventListener('pointerdown', arm, { once: true })
+    return () => window.removeEventListener('pointerdown', arm)
+  }, [isAuthenticated])
+
+  useEffect(() => {
+    statusPrimed.current = false
+    prevStatusById.current = new Map()
+    alertedKeys.current = new Set()
+  }, [station])
+
+  const showDeskAlert = (payload: OrderAlertPayload) => {
+    if (alertTimer.current) window.clearTimeout(alertTimer.current)
+    setDeskAlert({ ...payload, id: `${payload.orderNumber}-${Date.now()}` })
+    alertTimer.current = window.setTimeout(() => setDeskAlert(null), 12_000)
+  }
+
+  const fireStationAlert = (payload: OrderAlertPayload, dedupeKey: string) => {
+    if (alertedKeys.current.has(dedupeKey)) return
+    alertedKeys.current.add(dedupeKey)
+    unlockOrderAudio()
+    notifyNewOrder(payload)
+    showDeskAlert(payload)
+    // Second burst so kitchen/barista tablets cut through café noise
+    window.setTimeout(() => {
+      unlockOrderAudio()
+      notifyNewOrder(payload)
+    }, 900)
+  }
+
+  const buildAlertPayload = (
+    order: OrderWithItems,
+    headline: string
+  ): OrderAlertPayload => {
+    const lines =
+      station === 'cashier'
+        ? order.items
+        : filterItemsForStation(order.items, station, categoryByProductId)
+    const summary =
+      lines
+        .slice(0, 4)
+        .map((i) => `${i.quantity}× ${i.product_name}`)
+        .join(', ') ||
+      order.items
+        .slice(0, 4)
+        .map((i) => `${i.quantity}× ${i.product_name}`)
+        .join(', ') ||
+      'New order'
+    return {
+      orderNumber: order.order_number,
+      stationLabel: STATION_META[station].label,
+      customerName: order.customer_name?.trim() || 'Guest',
+      tableNumber: order.table_number,
+      summary,
+      headline,
+    }
+  }
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -303,16 +444,60 @@ const OrdersDashboard = () => {
       toast.error(result.error || 'Incorrect password')
       return
     }
-    toast.success('Order desk unlocked')
+    unlockOrderAudio()
+    void ensureNotifyPermission()
+    toast.success('Order desk unlocked — sound alerts on')
     setPassword('')
   }
 
   const handleAction = async (orderId: string, status: OrderStatus) => {
+    unlockOrderAudio()
     setActionLoading(orderId)
     try {
+      const before = orders.find((o) => o.id === orderId)
       await updateOrderStatus(orderId, status)
       toast.success(status === 'completed' ? 'Served — find it under Served' : 'Order updated')
       if (status === 'completed') setDeskView('served')
+
+      // Ping kitchen / barista tablets immediately when cashier Accepts
+      if (status === 'accepted' && before) {
+        const hasK = orderHasStation(before, 'kitchen', categoryByProductId)
+        const hasB = orderHasStation(before, 'barista', categoryByProductId)
+        const targets: Array<'kitchen' | 'barista'> = []
+        if (hasK) targets.push('kitchen')
+        if (hasB) targets.push('barista')
+        if (!targets.length) {
+          targets.push('kitchen', 'barista')
+        }
+
+        const linesFor = (s: 'kitchen' | 'barista') =>
+          filterItemsForStation(before.items, s, categoryByProductId)
+        for (const target of targets) {
+          const lines = linesFor(target)
+          publishStationAlert({
+            type: 'order-accepted',
+            orderId: before.id,
+            targetStations: [target],
+            alert: {
+              orderNumber: before.order_number,
+              stationLabel: STATION_META[target].label,
+              customerName: before.customer_name?.trim() || 'Guest',
+              tableNumber: before.table_number,
+              summary:
+                lines
+                  .slice(0, 4)
+                  .map((i) => `${i.quantity}× ${i.product_name}`)
+                  .join(', ') ||
+                before.items
+                  .slice(0, 4)
+                  .map((i) => `${i.quantity}× ${i.product_name}`)
+                  .join(', ') ||
+                'New ticket',
+              headline: 'Order accepted — start now',
+            },
+          })
+        }
+      }
     } catch (err) {
       toast.error((err as Error).message || 'Could not update order')
     } finally {
@@ -400,31 +585,105 @@ const OrdersDashboard = () => {
     URL.revokeObjectURL(url)
   }
 
+  const matchesStation = (order: OrderWithItems) => {
+    if (station === 'cashier') return true
+    return orderHasStation(order, station, categoryByProductId)
+  }
+
+  const activeStatuses =
+    station === 'cashier'
+      ? (['paid', 'accepted', 'preparing', 'ready'] as OrderStatus[])
+      : (['accepted', 'preparing', 'ready'] as OrderStatus[])
+
   const activeOrders = useMemo(
     () =>
-      orders.filter((o) =>
-        ['paid', 'accepted', 'preparing', 'ready'].includes(o.status)
+      orders.filter(
+        (o) => activeStatuses.includes(o.status) && matchesStation(o)
       ),
-    [orders]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [orders, station, categoryByProductId]
   )
 
   const completedOrders = useMemo(
     () =>
       orders
-        .filter((o) => o.status === 'completed')
+        .filter((o) => o.status === 'completed' && matchesStation(o))
         .sort((a, b) => {
           const ta = new Date(a.completed_at || a.updated_at || a.created_at).getTime()
           const tb = new Date(b.completed_at || b.updated_at || b.created_at).getTime()
           return tb - ta
         }),
-    [orders]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [orders, station, categoryByProductId]
   )
+
+  // Detect status transitions so Accept always wakes kitchen / barista
+  useEffect(() => {
+    if (!isAuthenticated || ordersLoading || !stationValid) return
+
+    if (!statusPrimed.current) {
+      for (const o of orders) prevStatusById.current.set(o.id, o.status)
+      statusPrimed.current = true
+      return
+    }
+
+    // Primed while empty — quietly adopt the first real snapshot (no alert spam)
+    if (prevStatusById.current.size === 0 && orders.length > 0) {
+      for (const o of orders) prevStatusById.current.set(o.id, o.status)
+      return
+    }
+
+    for (const order of orders) {
+      const prev = prevStatusById.current.get(order.id)
+      const curr = order.status
+      prevStatusById.current.set(order.id, curr)
+
+      if (station === 'cashier') {
+        if (curr === 'paid' && prev !== 'paid') {
+          fireStationAlert(
+            buildAlertPayload(order, 'New paid order'),
+            `paid:${order.id}`
+          )
+        }
+        continue
+      }
+
+      // Kitchen / barista: fire only on paid → accepted (cashier pressed Accept)
+      if (!matchesStation(order)) continue
+      if (curr === 'accepted' && prev === 'paid') {
+        fireStationAlert(
+          buildAlertPayload(order, 'Order accepted — start now'),
+          `accepted:${order.id}`
+        )
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orders, station, categoryByProductId, isAuthenticated, ordersLoading, stationValid])
+
+  // Cross-tab / cross-device same-browser ping when cashier Accepts
+  useEffect(() => {
+    if (!isAuthenticated || !stationValid) return
+    if (station === 'cashier') return
+
+    return subscribeStationAlerts((msg) => {
+      if (msg.type !== 'order-accepted') return
+      if (!msg.targetStations.includes(station)) return
+      fireStationAlert(msg.alert, `accepted-bus:${msg.orderId}`)
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuthenticated, station, stationValid])
 
   const filtered = useMemo(() => {
     const source = deskView === 'served' ? completedOrders : activeOrders
     if (tableFilter === 'all') return source
     return source.filter((o) => o.table_number === tableFilter)
   }, [activeOrders, completedOrders, deskView, tableFilter])
+
+  const stationColumns = useMemo(() => {
+    if (station === 'cashier') return COLUMNS
+    if (station === 'kitchen') return KITCHEN_COLUMNS
+    return BARISTA_COLUMNS
+  }, [station])
 
   const tablesInPlay = useMemo(() => {
     const set = new Set<number>()
@@ -435,9 +694,33 @@ const OrdersDashboard = () => {
     return Array.from(set).sort((a, b) => a - b)
   }, [activeOrders, completedOrders, deskView])
 
-  const incomingCount = activeOrders.filter((o) => o.status === 'paid').length
+  const incomingCount = activeOrders.filter((o) =>
+    station === 'cashier' ? o.status === 'paid' : o.status === 'accepted'
+  ).length
   const readyCount = activeOrders.filter((o) => o.status === 'ready').length
   const servedCount = completedOrders.length
+  const stationMeta = stationValid ? STATION_META[station] : STATION_META.cashier
+
+  const cardItems = (order: OrderWithItems) => {
+    if (station === 'cashier') return undefined
+    return filterItemsForStation(order.items, station, categoryByProductId)
+  }
+
+  const cardNote = (order: OrderWithItems) => {
+    if (station === 'cashier') {
+      const hasK = orderHasStation(order, 'kitchen', categoryByProductId)
+      const hasB = orderHasStation(order, 'barista', categoryByProductId)
+      if (hasK && hasB) return 'Kitchen + barista'
+      if (hasK) return 'Kitchen ticket'
+      if (hasB) return 'Barista ticket'
+      return undefined
+    }
+    return station === 'kitchen' ? 'Your food lines' : 'Your drink lines'
+  }
+
+  if (!stationValid) {
+    return <Navigate to="/orders/cashier" replace />
+  }
 
   if (authLoading) {
     return (
@@ -476,7 +759,7 @@ const OrdersDashboard = () => {
               Messanta
             </h1>
             <p className="mt-2 text-sm font-sora tracking-[0.18em] uppercase text-teal-700/80">
-              Order Desk
+              {stationMeta.label} desk
             </p>
           </div>
 
@@ -568,6 +851,51 @@ const OrdersDashboard = () => {
         )}
       </AnimatePresence>
 
+      <AnimatePresence>
+        {deskAlert && (
+          <motion.div
+            key={deskAlert.id}
+            initial={{ opacity: 0, y: -40, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -24, scale: 0.98 }}
+            className="fixed top-4 left-4 right-4 z-[110] mx-auto max-w-xl"
+            role="alert"
+          >
+            <div className="rounded-3xl border-2 border-amber-300 bg-amber-50 shadow-2xl shadow-amber-900/20 overflow-hidden">
+              <div className="bg-amber-500 px-5 py-3 flex items-center justify-between gap-3">
+                <p className="font-sora font-bold text-slate-900 text-sm sm:text-base">
+                  {deskAlert.headline || 'New order'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setDeskAlert(null)}
+                  className="rounded-full bg-black/10 px-3 py-1 text-xs font-sora font-semibold text-slate-900"
+                >
+                  Dismiss
+                </button>
+              </div>
+              <div className="px-5 py-4 space-y-1">
+                <p className="text-2xl font-display font-bold text-slate-900">
+                  {deskAlert.customerName || 'Guest'}
+                  {deskAlert.tableNumber != null ? (
+                    <span className="text-lg text-slate-600 font-sora font-semibold">
+                      {' '}
+                      · Table {deskAlert.tableNumber}
+                    </span>
+                  ) : null}
+                </p>
+                <p className="text-sm font-sora text-slate-600">
+                  Order #{deskAlert.orderNumber}
+                </p>
+                <p className="text-base font-sora font-semibold text-slate-800 pt-1">
+                  {deskAlert.summary}
+                </p>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
         <div className="absolute -top-40 left-1/4 h-[28rem] w-[28rem] rounded-full bg-teal-200/35 blur-3xl" />
         <div className="absolute top-1/3 -right-20 h-[24rem] w-[24rem] rounded-full bg-cyan-200/25 blur-3xl" />
@@ -581,10 +909,10 @@ const OrdersDashboard = () => {
             </div>
             <div className="min-w-0">
               <h1 className="text-lg sm:text-xl font-display font-bold text-slate-900 leading-tight">
-                Order Desk
+                {stationMeta.label}
               </h1>
               <p className="text-[11px] text-teal-700/80 font-sora tracking-[0.16em] uppercase">
-                Live · Tables · Kitchen
+                Dedicated station · live
               </p>
             </div>
           </div>
@@ -594,24 +922,32 @@ const OrdersDashboard = () => {
               <Wifi className="h-3.5 w-3.5" />
               Live
             </span>
+            <span className="hidden lg:inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-100 px-3 py-1.5 text-xs font-sora font-semibold text-amber-800">
+              <Volume2 className="h-3.5 w-3.5" />
+              Alerts on
+            </span>
             <span className="text-xs text-slate-500 font-sora tabular-nums hidden md:inline">
               {now.toLocaleTimeString('en-ET', { hour: '2-digit', minute: '2-digit' })}
             </span>
-            <Link
-              to="/print/table-qrs"
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-sora text-slate-600 hover:bg-white border border-transparent hover:border-slate-200 transition-all"
-            >
-              <QrCode className="h-4 w-4" />
-              <span className="hidden sm:inline">Table QRs</span>
-            </Link>
-            <button
-              onClick={exportFinanceCsv}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-sora text-slate-600 hover:bg-white border border-transparent hover:border-slate-200 transition-all"
-              title="Export active paid orders for finance"
-            >
-              <Download className="h-4 w-4" />
-              <span className="hidden sm:inline">Finance CSV</span>
-            </button>
+            {station === 'cashier' && (
+              <>
+                <Link
+                  to="/print/table-qrs"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-sora text-slate-600 hover:bg-white border border-transparent hover:border-slate-200 transition-all"
+                >
+                  <QrCode className="h-4 w-4" />
+                  <span className="hidden sm:inline">Table QRs</span>
+                </Link>
+                <button
+                  onClick={exportFinanceCsv}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-sora text-slate-600 hover:bg-white border border-transparent hover:border-slate-200 transition-all"
+                  title="Export active paid orders for finance"
+                >
+                  <Download className="h-4 w-4" />
+                  <span className="hidden sm:inline">Finance CSV</span>
+                </button>
+              </>
+            )}
             <button
               onClick={handleRefresh}
               disabled={refreshing}
@@ -643,19 +979,27 @@ const OrdersDashboard = () => {
             <div className="relative flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6">
               <div>
                 <p className="text-teal-200/90 text-xs font-sora uppercase tracking-[0.2em] mb-2">
-                  Front desk control
+                  {stationMeta.blurb}
                 </p>
                 <h2 className="text-3xl sm:text-4xl font-display font-bold tracking-tight">
-                  Serve by table
+                  {stationMeta.label}
                 </h2>
                 <p className="mt-2 text-slate-300 font-sora text-sm max-w-xl">
-                  Guests scan their table QR — orders land here with the table number so you know exactly where to deliver.
+                  {station === 'cashier'
+                    ? 'Incoming paid orders land here. Accept to send food to kitchen and drinks to barista. You can watch full progress on this board.'
+                    : station === 'kitchen'
+                      ? 'Food tickets appear only after the cashier accepts. Start → Mark ready → Serve & complete. Only your food lines show here.'
+                      : 'Drink tickets appear only after the cashier accepts. Start → Mark ready → Serve & complete. Only your drink lines show here.'}
                 </p>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 w-full lg:w-auto">
                 {[
                   { label: 'Active', value: activeOrders.length, icon: Receipt },
-                  { label: 'Incoming', value: incomingCount, icon: Bell },
+                  {
+                    label: station === 'cashier' ? 'Incoming' : 'To start',
+                    value: incomingCount,
+                    icon: Bell,
+                  },
                   { label: 'Ready', value: readyCount, icon: Package },
                   { label: 'Served', value: servedCount, icon: CheckCircle2 },
                 ].map((stat) => (
@@ -755,6 +1099,9 @@ const OrdersDashboard = () => {
                       loading={actionLoading}
                       rail="bg-teal-600"
                       btnClass="bg-teal-600 text-white"
+                      displayItems={cardItems(order)}
+                      stationNote={cardNote(order)}
+                      showActions={false}
                     />
                   ))}
                 </AnimatePresence>
@@ -762,9 +1109,16 @@ const OrdersDashboard = () => {
             )}
           </section>
         ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 lg:gap-5">
-          {COLUMNS.map((col) => {
+        <div
+          className={`grid grid-cols-1 md:grid-cols-2 gap-4 lg:gap-5 ${
+            station === 'cashier' ? 'xl:grid-cols-4' : 'xl:grid-cols-3'
+          }`}
+        >
+          {stationColumns.map((col) => {
             const colOrders = filtered.filter((o) => o.status === col.status)
+            // Cashier only Accepts; kitchen/barista run Start → Ready → Serve
+            const canActOnColumn =
+              station === 'cashier' ? col.status === 'paid' : true
             return (
               <section key={col.status} className="min-h-[280px]">
                 <div
@@ -799,6 +1153,9 @@ const OrdersDashboard = () => {
                           loading={actionLoading}
                           rail={col.rail}
                           btnClass={col.btn}
+                          displayItems={cardItems(order)}
+                          stationNote={cardNote(order)}
+                          showActions={canActOnColumn}
                         />
                       ))
                     )}
@@ -811,7 +1168,7 @@ const OrdersDashboard = () => {
         )}
 
         <p className="mt-10 text-center text-[11px] text-slate-400 font-sora tracking-wide">
-          Messanta Coffee · Order Desk
+          Messanta Coffee · {stationMeta.label} · bookmark this page on this tablet
         </p>
       </div>
 

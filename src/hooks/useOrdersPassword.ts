@@ -1,6 +1,18 @@
 import { useState, useEffect, useCallback } from 'react'
 
 const STORAGE_KEY = 'messanta_orders_unlocked'
+const PASSWORD_KEY = 'messanta_orders_desk_pw'
+
+/** Desk password for /api/orders/advance (session, else configured env). */
+export function getOrdersDeskPassword(): string {
+  try {
+    const stored = sessionStorage.getItem(PASSWORD_KEY)
+    if (stored) return stored
+  } catch {
+    /* ignore */
+  }
+  return String(import.meta.env.VITE_ORDERS_PASSWORD || '').trim()
+}
 
 /**
  * Simple password gate for the order desk (UI only — same pattern as admin gate).
@@ -33,6 +45,7 @@ export function useOrdersPassword() {
 
     try {
       localStorage.setItem(STORAGE_KEY, '1')
+      sessionStorage.setItem(PASSWORD_KEY, entered)
     } catch {
       /* ignore */
     }
@@ -43,6 +56,7 @@ export function useOrdersPassword() {
   const signOut = useCallback(() => {
     try {
       localStorage.removeItem(STORAGE_KEY)
+      sessionStorage.removeItem(PASSWORD_KEY)
     } catch {
       /* ignore */
     }

@@ -1,5 +1,5 @@
 /**
- * Local-only Vite middleware so /api/chapa/* works with `npm run dev`
+ * Local-only Vite middleware so /api/chapa/* and /api/orders/* work with `npm run dev`
  * (same handlers as Vercel serverless).
  */
 import type { Plugin, Connect } from 'vite'
@@ -50,7 +50,7 @@ export function chapaLocalApiPlugin(): Plugin {
     configureServer(server) {
       const handler: Connect.NextHandleFunction = async (req, res, next) => {
         const url = req.url || ''
-        if (!url.startsWith('/api/chapa/')) return next()
+        if (!url.startsWith('/api/chapa/') && !url.startsWith('/api/orders/')) return next()
 
         try {
           const path = url.split('?')[0]
@@ -91,11 +91,16 @@ export function chapaLocalApiPlugin(): Plugin {
             await mod.default(vercelReq, vercelRes)
             return
           }
+          if (path === '/api/orders/advance') {
+            const mod = await server.ssrLoadModule('/api/orders/advance.ts')
+            await mod.default(vercelReq, vercelRes)
+            return
+          }
 
           res.statusCode = 404
           res.end(JSON.stringify({ error: 'Not found' }))
         } catch (err) {
-          console.error('[chapa-local-api]', err)
+          console.error('[local-api]', err)
           if (!res.headersSent) {
             res.statusCode = 500
             res.setHeader('Content-Type', 'application/json')

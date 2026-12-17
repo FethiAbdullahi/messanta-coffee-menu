@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
 import { Toaster } from 'react-hot-toast'
 import LandingPage from './pages/LandingPage'
 import CategoryPage from './pages/CategoryPage'
@@ -59,7 +59,8 @@ function App() {
                 <Route path="/t/:tableNumber" element={<LandingPage />} />
                 <Route path="/category/:categorySlug" element={<CategoryPage />} />
                 <Route path="/admin" element={<AdminDashboard />} />
-                <Route path="/orders" element={<OrdersDashboard />} />
+                <Route path="/orders" element={<Navigate to="/orders/cashier" replace />} />
+                <Route path="/orders/:station" element={<OrdersDashboard />} />
                 <Route path="/print/table-qrs" element={<TableQrPrintPage />} />
                 <Route path="/order/checkout/:orderId" element={<OrderCheckoutPage />} />
                 <Route path="/order/success/:orderId" element={<OrderSuccessPage />} />
