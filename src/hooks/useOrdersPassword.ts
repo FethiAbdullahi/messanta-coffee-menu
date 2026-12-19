@@ -22,6 +22,14 @@ function stripQuotes(value: string): string {
   return value.trim().replace(/^["']|["']$/g, '')
 }
 
+/** Used when Vercel has no station env vars. Same values as local .env. */
+const STATION_PASSWORD_FALLBACK: Record<StationId, string> = {
+  cashier: 'MessantaCashier#2026',
+  kitchen: 'MessantaKitchen#2026',
+  barista: 'MessantaBarista#2026',
+  juice: 'MessantaJuice#2026',
+}
+
 /** Env password for a station desk (quote in .env if it contains #). */
 export function getStationPasswordExpected(station: StationId): string {
   const env = import.meta.env
@@ -31,7 +39,7 @@ export function getStationPasswordExpected(station: StationId): string {
     barista: env.VITE_ORDERS_PASSWORD_BARISTA,
     juice: env.VITE_ORDERS_PASSWORD_JUICE,
   }
-  return stripQuotes(String(byStation[station] || ''))
+  return stripQuotes(String(byStation[station] || STATION_PASSWORD_FALLBACK[station]))
 }
 
 /** Session password for the currently unlocked station (API fallback). */
