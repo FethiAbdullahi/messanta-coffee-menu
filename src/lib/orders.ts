@@ -1,5 +1,6 @@
 import { supabase } from './supabase'
 import { CartItem, OrderWithItems } from '../types/orders'
+import { parseTipNote, tipNote } from './tips'
 
 function generateTxRef(): string {
   const stamp = Date.now().toString(36)
@@ -12,6 +13,10 @@ function mapOrderRow(order: Record<string, unknown>, items: OrderWithItems['item
     ...(order as unknown as OrderWithItems),
     subtotal: Number(order.subtotal),
     total: Number(order.total),
+    tip_amount: Number(order.tip_amount || parseTipNote(order.notes as string | null).tipAmount || 0),
+    waiter_name:
+      (order.waiter_name as string | null) ||
+      parseTipNote(order.notes as string | null).waiterName,
     table_number: order.table_number != null ? Number(order.table_number) : null,
     order_type: order.order_type === 'takeaway' ? 'takeaway' : 'dine_in',
     items,
@@ -69,6 +74,8 @@ export async function createOrder(
     customerName?: string | null
     customerPhone?: string | null
     customerEmail?: string | null
+    waiterName?: string | null
+    tipAmount?: number
   }
 ): Promise<OrderWithItems> {
   if (items.length === 0) {
@@ -76,6 +83,7 @@ export async function createOrder(
   }
 
   const subtotal = items.reduce((sum, i) => sum + i.price * i.quantity, 0)
+  const tipAmount = Math.round(Math.max(0, options?.tipAmount || 0) * 100) / 100
   const txRef = generateTxRef()
   const orderType = options?.orderType === 'takeaway' ? 'takeaway' : 'dine_in'
   const tableNumber =
@@ -90,24 +98,37 @@ export async function createOrder(
     throw new Error('NO_SERVICE_CONTEXT')
   }
 
-  const { data: order, error: orderError } = await supabase
+  const payable = Math.round((subtotal + tipAmount) * 100) / 100
+  const baseRow = {
+    tx_ref: txRef,
+    status: 'pending_payment' as const,
+    subtotal,
+    total: payable,
+    currency: 'ETB',
+    table_number: tableNumber,
+    order_type: orderType,
+    notes: tipNote(options?.waiterName ?? null, tipAmount, options?.notes),
+    customer_name: options?.customerName ?? null,
+    customer_phone: options?.customerPhone ?? null,
+    customer_email: options?.customerEmail ?? null,
+    payment_provider: 'chapa',
+  }
+
+  let { data: order, error: orderError } = await supabase
     .from('orders')
     .insert({
-      tx_ref: txRef,
-      status: 'pending_payment',
-      subtotal,
-      total: subtotal,
-      currency: 'ETB',
-      table_number: tableNumber,
-      order_type: orderType,
-      notes: options?.notes ?? null,
-      customer_name: options?.customerName ?? null,
-      customer_phone: options?.customerPhone ?? null,
-      customer_email: options?.customerEmail ?? null,
-      payment_provider: 'chapa',
+      ...baseRow,
+      tip_amount: tipAmount,
+      waiter_name: options?.waiterName ?? null,
     })
     .select()
     .single()
+
+  if (orderError && /tip_amount|waiter_name|column/i.test(orderError.message)) {
+    const retry = await supabase.from('orders').insert(baseRow).select().single()
+    order = retry.data
+    orderError = retry.error
+  }
 
   if (orderError || !order) {
     throw new Error(orderError?.message || 'Failed to create order')

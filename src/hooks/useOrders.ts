@@ -7,6 +7,8 @@ function mapOrder(row: Record<string, unknown>): Order {
     ...(row as unknown as Order),
     subtotal: Number(row.subtotal),
     total: Number(row.total),
+    tip_amount: Number(row.tip_amount || 0),
+    waiter_name: (row.waiter_name as string | null) ?? null,
     table_number: row.table_number != null ? Number(row.table_number) : null,
     order_type: row.order_type === 'takeaway' ? 'takeaway' : 'dine_in',
   }

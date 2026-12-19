@@ -26,6 +26,7 @@ import {
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useOrdersDashboard } from '../hooks/useOrders'
+import SalesReportPanel from '../components/SalesReportPanel'
 import { useOrdersPassword } from '../hooks/useOrdersPassword'
 import { useCategories, useProducts } from '../hooks/useSupabase'
 import { OrderItem, OrderStatus, OrderWithItems } from '../types/orders'
@@ -242,6 +243,11 @@ function OrderCard({
                 {count} {count === 1 ? 'item' : 'items'}
               </span>
             </div>
+            {(order.tip_amount || 0) > 0 && (
+              <p className="mt-2 rounded-lg bg-amber-50 border border-amber-200 px-2 py-1 text-xs font-sora font-semibold text-amber-900">
+                Tip {formatPrice(order.tip_amount || 0)} for {order.waiter_name || 'waiter'}
+              </p>
+            )}
             {(order.customer_name || order.customer_phone) && (
               <p className="mt-1 text-xs text-slate-600 font-sora truncate">
                 {[order.customer_name, order.customer_phone].filter(Boolean).join(' · ')}
@@ -1194,6 +1200,12 @@ const OrdersDashboard = () => {
             )
           })}
         </div>
+        )}
+
+        {station === 'cashier' && (
+          <div className="mt-8">
+            <SalesReportPanel />
+          </div>
         )}
 
         <p className="mt-10 text-center text-[11px] text-slate-400 font-sora tracking-wide">

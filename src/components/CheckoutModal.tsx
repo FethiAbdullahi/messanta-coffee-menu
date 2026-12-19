@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import TipPicker from './TipPicker'
+import { resolveTip } from '../lib/tips'
 import { useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { X, CreditCard, Loader2, Armchair, ShoppingBag } from 'lucide-react'
@@ -20,6 +22,9 @@ interface CheckoutModalProps {
 const CheckoutModal = ({ open, onClose, items, onSuccess }: CheckoutModalProps) => {
   const [loading, setLoading] = useState(false)
   const [scanOpen, setScanOpen] = useState(false)
+  const [waiterName, setWaiterName] = useState('')
+  const [tipAmount, setTipAmount] = useState(0)
+  const [customTip, setCustomTip] = useState('')
   const navigate = useNavigate()
   const { tableNumber, hasServiceContext, isTakeaway } = useTable()
 
@@ -35,9 +40,12 @@ const CheckoutModal = ({ open, onClose, items, onSuccess }: CheckoutModalProps) 
     }
     setLoading(true)
     try {
+      const tip = resolveTip(waiterName, tipAmount)
       const order = await createOrder(items, {
         tableNumber: isTakeaway ? null : tableNumber,
         orderType: isTakeaway ? 'takeaway' : 'dine_in',
+        waiterName: tip.waiterName,
+        tipAmount: tip.tipAmount,
       })
       onSuccess?.()
       onClose()
@@ -97,7 +105,15 @@ const CheckoutModal = ({ open, onClose, items, onSuccess }: CheckoutModalProps) 
                   ))}
                 </div>
 
-                <div className="px-5 py-4 bg-gray-50 border-t border-gray-100">
+                <div className="px-5 py-4 bg-gray-50 border-t border-gray-100 space-y-4">
+                  <TipPicker
+                    waiterName={waiterName}
+                    onWaiterName={setWaiterName}
+                    tipAmount={tipAmount}
+                    onTipAmount={setTipAmount}
+                    customTip={customTip}
+                    onCustomTip={setCustomTip}
+                  />
                   {isTakeaway ? (
                     <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-orange-50 border border-orange-200 px-3 py-1.5 text-sm font-sora font-semibold text-orange-800">
                       <ShoppingBag className="h-4 w-4" />
@@ -109,10 +125,16 @@ const CheckoutModal = ({ open, onClose, items, onSuccess }: CheckoutModalProps) 
                       Table {tableNumber}
                     </div>
                   ) : null}
+                  {tipAmount > 0 && (
+                    <p className="text-xs font-sora text-amber-800 mb-2">
+                      Items {formatPrice(total)} + tip {formatPrice(tipAmount)}
+                      {waiterName.trim() ? ` for ${waiterName.trim()}` : ''}
+                    </p>
+                  )}
                   <div className="flex justify-between items-center mb-4">
-                    <span className="text-gray-600">Total</span>
+                    <span className="text-gray-600">Pay</span>
                     <span className="text-2xl font-sora font-bold text-gray-900">
-                      {formatPrice(total)}
+                      {formatPrice(total + (tipAmount > 0 ? tipAmount : 0))}
                     </span>
                   </div>
                   <p className="text-xs text-gray-500 mb-4">

@@ -18,6 +18,7 @@ import {
   Image as ImageIcon,
   Search,
   Layers,
+  Receipt,
 } from 'lucide-react'
 import {
   Category,
@@ -37,8 +38,9 @@ import { formatPrice, resolveProductImageUrl } from '../lib/utils'
 import ImageUpload from '../components/ImageUpload'
 import ProductImagePicker from '../components/ProductImagePicker'
 import toast from 'react-hot-toast'
+import SalesReportPanel from '../components/SalesReportPanel'
 
-type TabType = 'categories' | 'products' | 'signature' | 'discounts' | 'specials'
+type TabType = 'categories' | 'products' | 'signature' | 'discounts' | 'specials' | 'reports'
 
 const CATEGORY_ACCENTS = [
   'from-teal-500/90 to-cyan-700/90',
@@ -706,6 +708,7 @@ const AdminDashboard = () => {
     },
     { id: 'discounts' as TabType, label: 'Discounts', icon: Percent, count: discounts.length },
     { id: 'specials' as TabType, label: 'Specials', icon: Sparkles, count: specials.length },
+    { id: 'reports' as TabType, label: 'Close', icon: Receipt, count: 0 },
   ]
 
   const searchPlaceholder =
@@ -1320,6 +1323,11 @@ const AdminDashboard = () => {
             </motion.div>
           )}
 
+          {activeTab === 'reports' && (
+            <motion.div key="reports" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}>
+              <SalesReportPanel />
+            </motion.div>
+          )}
           {activeTab === 'specials' && (
             <motion.div
               key="specials"

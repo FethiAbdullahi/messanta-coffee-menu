@@ -15,6 +15,8 @@ export interface Order {
   status: OrderStatus
   subtotal: number
   total: number
+  tip_amount?: number
+  waiter_name?: string | null
   currency: string
   chapa_ref: string | null
   paid_at: string | null

@@ -203,6 +203,13 @@ const OrderCheckoutPage = () => {
                 </div>
               ))}
 
+              {(order.tip_amount || 0) > 0 && (
+                <div className="flex justify-between text-sm font-sora text-amber-800">
+                  <span>Tip · {order.waiter_name}</span>
+                  <span>{formatPrice(order.tip_amount || 0)}</span>
+                </div>
+              )}
+
               <div className="border-t border-gray-100 pt-4 flex justify-between items-center">
                 <span className="text-lg font-sora font-semibold text-gray-900">Total</span>
                 <span className="text-2xl font-sora font-bold text-slate-900">

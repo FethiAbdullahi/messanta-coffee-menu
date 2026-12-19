@@ -8,6 +8,8 @@ import { calculateDiscountedPrice } from '../hooks/useSupabase'
 import { useCart } from '../context/CartContext'
 import { useTable } from '../context/TableContext'
 import { createOrder } from '../lib/orders'
+import TipPicker from './TipPicker'
+import { resolveTip } from '../lib/tips'
 import { canUsePayments, paymentsDisabledReason } from '../lib/payments'
 import toast from 'react-hot-toast'
 import ScanRequiredModal from './ScanRequiredModal'
@@ -36,6 +38,10 @@ const ProductCard = ({ product, discount, special, priority = false }: ProductCa
   const { tableNumber, hasServiceContext, isTakeaway } = useTable()
   const navigate = useNavigate()
   const [ordering, setOrdering] = useState(false)
+  const [tipOpen, setTipOpen] = useState(false)
+  const [waiterName, setWaiterName] = useState('')
+  const [tipAmount, setTipAmount] = useState(0)
+  const [customTip, setCustomTip] = useState('')
   const [scanOpen, setScanOpen] = useState(false)
   const [slide, setSlide] = useState(0)
 
@@ -57,18 +63,26 @@ const ProductCard = ({ product, discount, special, priority = false }: ProductCa
   const payAllowed = canUsePayments(isTakeaway)
   const payBlockedTitle = paymentsDisabledReason(isTakeaway)
 
-  const handleOrderNow = async () => {
+  const handleOrderNow = () => {
     if (!payAllowed) return
     if (!hasServiceContext) {
       setScanOpen(true)
       return
     }
+    setTipOpen(true)
+  }
+
+  const confirmPay = async () => {
     setOrdering(true)
     try {
+      const tip = resolveTip(waiterName, tipAmount)
       const order = await createOrder([{ ...cartItem, quantity: 1 }], {
         tableNumber: isTakeaway ? null : tableNumber,
         orderType: isTakeaway ? 'takeaway' : 'dine_in',
+        waiterName: tip.waiterName,
+        tipAmount: tip.tipAmount,
       })
+      setTipOpen(false)
       navigate(`/order/checkout/${order.id}`)
     } catch (err) {
       const msg = (err as Error).message
@@ -162,6 +176,37 @@ const ProductCard = ({ product, discount, special, priority = false }: ProductCa
         </div>
       </div>
       <ScanRequiredModal open={scanOpen} onClose={() => setScanOpen(false)} />
+      {tipOpen && (
+        <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-4 bg-black/40">
+          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl space-y-4">
+            <div className="flex justify-between items-center">
+              <h3 className="font-sora font-bold text-slate-900">Tip before pay</h3>
+              <button type="button" onClick={() => setTipOpen(false)} className="text-sm text-slate-500">
+                Close
+              </button>
+            </div>
+            <p className="text-sm font-sora text-slate-600">
+              {product.name} · {formatPrice(effectivePrice)}
+            </p>
+            <TipPicker
+              waiterName={waiterName}
+              onWaiterName={setWaiterName}
+              tipAmount={tipAmount}
+              onTipAmount={setTipAmount}
+              customTip={customTip}
+              onCustomTip={setCustomTip}
+            />
+            <button
+              type="button"
+              onClick={confirmPay}
+              disabled={ordering}
+              className="w-full py-3 rounded-xl bg-espresso-800 text-cream-50 font-sora font-semibold disabled:opacity-50"
+            >
+              {ordering ? '...' : `Pay ${formatPrice(effectivePrice + (tipAmount > 0 ? tipAmount : 0))}`}
+            </button>
+          </div>
+        </div>
+      )}
     </article>
   )
 }
