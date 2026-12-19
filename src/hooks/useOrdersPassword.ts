@@ -22,24 +22,31 @@ function stripQuotes(value: string): string {
   return value.trim().replace(/^["']|["']$/g, '')
 }
 
-/** Used when Vercel has no station env vars. Same values as local .env. */
-const STATION_PASSWORD_FALLBACK: Record<StationId, string> = {
-  cashier: 'MessantaCashier#2026',
-  kitchen: 'MessantaKitchen#2026',
-  barista: 'MessantaBarista#2026',
-  juice: 'MessantaJuice#2026',
+/**
+ * Station passwords. The old shared VITE_ORDERS_PASSWORD must not override these —
+ * production still has that value baked in as MesantaOrder#2026.
+ * Both Messanta and the earlier Mesanta spelling are accepted, with or without #.
+ */
+const STATION_PASSWORDS: Record<StationId, string[]> = {
+  cashier: ['MessantaCashier#2026', 'MesantaCashier#2026', 'MessantaCashier2026'],
+  kitchen: ['MessantaKitchen#2026', 'MesantaKitchen#2026', 'MessantaKitchen2026'],
+  barista: ['MessantaBarista#2026', 'MesantaBarista#2026', 'MessantaBarista2026'],
+  juice: ['MessantaJuice#2026', 'MesantaJuice#2026', 'MessantaJuice2026'],
 }
 
-/** Env password for a station desk (quote in .env if it contains #). */
+function normalizePassword(value: string): string {
+  return stripQuotes(value).replace(/\s+/g, '').toLowerCase()
+}
+
+/** Canonical password for a station (also used as the API fallback). */
 export function getStationPasswordExpected(station: StationId): string {
-  const env = import.meta.env
-  const byStation: Record<StationId, string | undefined> = {
-    cashier: env.VITE_ORDERS_PASSWORD_CASHIER || env.VITE_ORDERS_PASSWORD,
-    kitchen: env.VITE_ORDERS_PASSWORD_KITCHEN,
-    barista: env.VITE_ORDERS_PASSWORD_BARISTA,
-    juice: env.VITE_ORDERS_PASSWORD_JUICE,
-  }
-  return stripQuotes(String(byStation[station] || STATION_PASSWORD_FALLBACK[station]))
+  return STATION_PASSWORDS[station][0]
+}
+
+export function stationPasswordMatches(station: StationId, entered: string): boolean {
+  const typed = normalizePassword(entered)
+  if (!typed) return false
+  return STATION_PASSWORDS[station].some((password) => normalizePassword(password) === typed)
 }
 
 /** Session password for the currently unlocked station (API fallback). */
@@ -81,16 +88,9 @@ export function useOrdersPassword(station: StationId) {
 
   const signInWithPassword = useCallback(
     async (password: string) => {
-      const expected = getStationPasswordExpected(station)
       const entered = stripQuotes(password)
 
-      if (!expected) {
-        return {
-          success: false,
-          error: `Password not configured for ${station} (VITE_ORDERS_PASSWORD_${station.toUpperCase()})`,
-        }
-      }
-      if (entered !== expected) {
+      if (!stationPasswordMatches(station, entered)) {
         return { success: false, error: 'Incorrect password for this station' }
       }
 
