@@ -9,7 +9,7 @@ import { useCart } from '../context/CartContext'
 import { useTable } from '../context/TableContext'
 import { createOrder } from '../lib/orders'
 import TipPicker from './TipPicker'
-import { resolveTip } from '../lib/tips'
+import { resolveTip, tipNeedsWaiterName } from '../lib/tips'
 import { canUsePayments, paymentsDisabledReason } from '../lib/payments'
 import toast from 'react-hot-toast'
 import ScanRequiredModal from './ScanRequiredModal'
@@ -199,7 +199,7 @@ const ProductCard = ({ product, discount, special, priority = false }: ProductCa
             <button
               type="button"
               onClick={confirmPay}
-              disabled={ordering}
+              disabled={ordering || tipNeedsWaiterName(waiterName, tipAmount)}
               className="w-full py-3 rounded-xl bg-espresso-800 text-cream-50 font-sora font-semibold disabled:opacity-50"
             >
               {ordering ? '...' : `Pay ${formatPrice(effectivePrice + (tipAmount > 0 ? tipAmount : 0))}`}

@@ -19,6 +19,10 @@ export function tipNote(waiterName: string | null, tipAmount: number, notes?: st
   return [base, tag].filter(Boolean).join('\n')
 }
 
+export function tipNeedsWaiterName(waiterName: string, tipAmount: number): boolean {
+  return tipAmount > 0 && waiterName.trim().length === 0
+}
+
 export function resolveTip(waiterName: string, tipAmount: number): {
   waiterName: string | null
   tipAmount: number

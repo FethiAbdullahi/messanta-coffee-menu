@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import TipPicker from './TipPicker'
-import { resolveTip } from '../lib/tips'
+import { resolveTip, tipNeedsWaiterName } from '../lib/tips'
 import { useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { X, CreditCard, Loader2, Armchair, ShoppingBag } from 'lucide-react'
@@ -147,7 +147,7 @@ const CheckoutModal = ({ open, onClose, items, onSuccess }: CheckoutModalProps) 
                   <button
                     type="button"
                     onClick={handlePay}
-                    disabled={loading || !payAllowed}
+                    disabled={loading || !payAllowed || tipNeedsWaiterName(waiterName, tipAmount)}
                     title={payBlockedTitle}
                     className="w-full py-4 bg-espresso-800 text-cream-50 font-sans font-medium rounded-xl hover:bg-espresso-900 transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-espresso-800 flex items-center justify-center gap-2"
                   >

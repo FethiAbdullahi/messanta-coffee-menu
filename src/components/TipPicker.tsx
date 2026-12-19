@@ -1,4 +1,4 @@
-import { TIP_PRESETS } from '../lib/tips'
+import { TIP_PRESETS, tipNeedsWaiterName } from '../lib/tips'
 
 interface TipPickerProps {
   waiterName: string
@@ -17,19 +17,29 @@ export default function TipPicker({
   customTip,
   onCustomTip,
 }: TipPickerProps) {
+  const nameRequired = tipNeedsWaiterName(waiterName, tipAmount)
   return (
     <div className="space-y-3">
       <div>
         <p className="text-xs font-sora font-semibold uppercase tracking-wider text-slate-500 mb-2">
-          Waiter tip
+          Waiter name {tipAmount > 0 ? '(required for a tip)' : '(only if you tip)'}
         </p>
         <input
           type="text"
           value={waiterName}
           onChange={(e) => onWaiterName(e.target.value)}
           placeholder="Waiter name"
-          className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-sora focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+          required={tipAmount > 0}
+          aria-invalid={nameRequired}
+          className={`w-full px-3 py-2.5 rounded-xl border text-sm font-sora focus:outline-none focus:ring-2 focus:ring-teal-500/30 ${
+            nameRequired ? 'border-amber-500 bg-amber-50' : 'border-slate-200'
+          }`}
         />
+        {nameRequired && (
+          <p className="mt-1 text-xs font-sora text-amber-800">
+            Enter the waiter’s name before paying with a tip.
+          </p>
+        )}
       </div>
       <div className="grid grid-cols-5 gap-2">
         {TIP_PRESETS.map((amount) => {
