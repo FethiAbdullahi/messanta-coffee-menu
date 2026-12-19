@@ -37,6 +37,9 @@ export interface Order {
   cancelled_at: string | null
   payment_webhook_at: string | null
   payment_verified_at: string | null
+  station_progress?: Partial<
+    Record<'kitchen' | 'barista' | 'juice', 'accepted' | 'preparing' | 'ready' | 'completed'>
+  >
   payment_payload?: Record<string, unknown> | null
   finance_snapshot?: Record<string, unknown> | null
   created_at: string

@@ -76,6 +76,7 @@ const CheckoutModal = ({ open, onClose, items, onSuccess }: CheckoutModalProps) 
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
               className="fixed inset-0 z-[90] flex items-center justify-center p-4"
+              onClick={onClose}
             >
               <div
                 className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden"

@@ -20,6 +20,14 @@ const PRESETS: { id: ReportPreset; label: string }[] = [
   { id: 'custom', label: 'Custom' },
 ]
 
+const CLOSE_TITLE: Record<ReportPreset, string> = {
+  day: 'Daily close',
+  week: 'Weekly close',
+  month: 'Monthly close',
+  year: 'Yearly close',
+  custom: 'Custom close',
+}
+
 export default function SalesReportPanel() {
   const [preset, setPreset] = useState<ReportPreset>('day')
   const [fromDate, setFromDate] = useState('')
@@ -121,7 +129,7 @@ export default function SalesReportPanel() {
     ]
     downloadTextPdf(
       `messanta-close-${range.from.toISOString().slice(0, 10)}.pdf`,
-      'Messanta daily close',
+      `Messanta ${CLOSE_TITLE[preset].toLowerCase()}`,
       lines
     )
   }
@@ -130,7 +138,7 @@ export default function SalesReportPanel() {
     <section className="rounded-[1.5rem] border border-white bg-white/90 p-4 sm:p-6 shadow-sm">
       <div className="flex flex-wrap items-end justify-between gap-3 mb-5">
         <div>
-          <h3 className="font-sora font-bold text-slate-900 text-lg">Daily close</h3>
+          <h3 className="font-sora font-bold text-slate-900 text-lg">{CLOSE_TITLE[preset]}</h3>
           <p className="text-xs text-slate-500 font-sora">
             Paid sales, tips by waiter, and best selling items
           </p>

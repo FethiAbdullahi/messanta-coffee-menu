@@ -39,6 +39,11 @@ import {
   filterItemsForStation,
   orderHasStation,
   prepStationsForOrder,
+  stepForStation,
+  cashierLane,
+  cashierStationProgress,
+  STATION_STEP_LABEL,
+  StationStep,
 } from '../lib/orderStations'
 import {
   ensureNotifyPermission,
@@ -77,9 +82,9 @@ const COLUMNS: {
   },
   {
     status: 'preparing',
-    label: 'Kitchen',
-    subtitle: 'In progress',
-    icon: ChefHat,
+    label: 'In progress',
+    subtitle: 'Who has started',
+    icon: Clock,
     accent: 'from-amber-500/15 to-transparent',
     rail: 'bg-amber-500',
     btn: 'bg-amber-500 hover:bg-amber-600 text-slate-900 shadow-amber-500/25',
@@ -87,7 +92,7 @@ const COLUMNS: {
   {
     status: 'ready',
     label: 'Ready',
-    subtitle: 'Serve guest',
+    subtitle: 'Who is ready',
     icon: Package,
     accent: 'from-violet-500/15 to-transparent',
     rail: 'bg-violet-500',
@@ -177,6 +182,10 @@ function csvEscape(value: string | null | undefined): string {
   return s
 }
 
+function stamp(value: string | null | undefined): string {
+  return value ? new Date(value).toLocaleString() : '—'
+}
+
 function OrderCard({
   order,
   onAction,
@@ -184,8 +193,10 @@ function OrderCard({
   rail,
   btnClass,
   displayItems,
-  stationNote,
+  stationProgress,
   showActions = true,
+  cashier = false,
+  boardStatus,
 }: {
   order: OrderWithItems
   onAction: (id: string, status: OrderStatus) => void
@@ -193,14 +204,18 @@ function OrderCard({
   rail: string
   btnClass: string
   displayItems?: OrderItem[]
-  stationNote?: string
+  stationProgress?: { label: string; step: StationStep }[]
   showActions?: boolean
+  cashier?: boolean
+  boardStatus?: OrderStatus
 }) {
-  const next = NEXT_STATUS[order.status]
-  const actionLabel = ACTION_LABELS[order.status]
+  const place = boardStatus ?? order.status
+  const next = NEXT_STATUS[place]
+  const actionLabel = ACTION_LABELS[place]
   const lines = displayItems ?? order.items
   const count = lines.reduce((sum, i) => sum + i.quantity, 0)
   const [showFinance, setShowFinance] = useState(false)
+  const [showTimeline, setShowTimeline] = useState(false)
 
   return (
     <motion.article
@@ -208,7 +223,16 @@ function OrderCard({
       initial={{ opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.96 }}
-      className="relative overflow-hidden rounded-2xl border border-white/80 bg-white shadow-lg shadow-slate-900/5"
+      onClick={() => {
+        if (cashier) {
+          if (showFinance) setShowFinance(false)
+          return
+        }
+        setShowTimeline((open) => !open)
+      }}
+      className={`relative overflow-hidden rounded-2xl border border-white/80 bg-white shadow-lg shadow-slate-900/5 ${
+        cashier ? (showFinance ? 'cursor-pointer' : '') : 'cursor-pointer'
+      }`}
     >
       <div className={`absolute left-0 top-0 bottom-0 w-1.5 ${rail}`} />
       <div className="pl-4 pr-4 pt-4 pb-3">
@@ -233,42 +257,62 @@ function OrderCard({
                 </span>
               )}
             </div>
-            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-slate-500 font-sora">
-              <Clock className="h-3.5 w-3.5" />
-              <span>Paid {formatTime(order.paid_at || order.created_at)}</span>
-              <span className="text-slate-300">·</span>
-              <span>{timeAgo(order.paid_at || order.created_at)}</span>
-              <span className="text-slate-300">·</span>
-              <span>
-                {count} {count === 1 ? 'item' : 'items'}
-              </span>
-            </div>
-            {(order.tip_amount || 0) > 0 && (
+            {cashier && (
+              <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-slate-500 font-sora">
+                <Clock className="h-3.5 w-3.5" />
+                <span>Paid {formatTime(order.paid_at || order.created_at)}</span>
+                <span className="text-slate-300">·</span>
+                <span>{timeAgo(order.paid_at || order.created_at)}</span>
+                <span className="text-slate-300">·</span>
+                <span>
+                  {count} {count === 1 ? 'item' : 'items'}
+                </span>
+              </div>
+            )}
+            {cashier && (order.tip_amount || 0) > 0 && (
               <p className="mt-2 rounded-lg bg-amber-50 border border-amber-200 px-2 py-1 text-xs font-sora font-semibold text-amber-900">
                 Tip {formatPrice(order.tip_amount || 0)} for {order.waiter_name || 'waiter'}
               </p>
             )}
-            {(order.customer_name || order.customer_phone) && (
+            {cashier && (order.customer_name || order.customer_phone) && (
               <p className="mt-1 text-xs text-slate-600 font-sora truncate">
                 {[order.customer_name, order.customer_phone].filter(Boolean).join(' · ')}
               </p>
             )}
           </div>
-          <div className="text-right shrink-0">
-            <p className="text-lg font-sora font-bold text-slate-900 tabular-nums">
-              {formatPrice(order.total)}
-            </p>
-            <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide">
-              <CircleDollarSign className="h-3 w-3" />
-              Paid
-            </span>
-          </div>
+          {cashier && (
+            <div className="text-right shrink-0">
+              <p className="text-lg font-sora font-bold text-slate-900 tabular-nums">
+                {formatPrice(order.total)}
+              </p>
+              <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide">
+                <CircleDollarSign className="h-3 w-3" />
+                Paid
+              </span>
+            </div>
+          )}
         </div>
 
-        {stationNote && (
-          <p className="mb-2 text-[11px] font-sora font-semibold uppercase tracking-wider text-teal-700">
-            {stationNote}
-          </p>
+        {cashier && stationProgress && stationProgress.length > 0 && (
+          <div className="mb-2 flex flex-wrap gap-1.5">
+            {stationProgress.map((line) => (
+              <span
+                key={line.label}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-sora font-semibold ${
+                  line.step === 'ready'
+                    ? 'border-violet-200 bg-violet-50 text-violet-800'
+                    : line.step === 'preparing'
+                      ? 'border-amber-200 bg-amber-50 text-amber-900'
+                      : line.step === 'completed'
+                        ? 'border-teal-200 bg-teal-50 text-teal-800'
+                        : 'border-slate-200 bg-slate-50 text-slate-500'
+                }`}
+              >
+                {line.label}
+                <span className="font-medium opacity-80">{STATION_STEP_LABEL[line.step]}</span>
+              </span>
+            ))}
+          </div>
         )}
 
         <div className="space-y-2 rounded-xl bg-slate-50/90 border border-slate-100 p-3">
@@ -282,66 +326,85 @@ function OrderCard({
                   {item.product_name}
                 </span>
               </div>
-              <span className="shrink-0 text-slate-500 font-medium tabular-nums">
-                {formatPrice(item.line_total)}
-              </span>
+              {cashier && (
+                <span className="shrink-0 text-slate-500 font-medium tabular-nums">
+                  {formatPrice(item.line_total)}
+                </span>
+              )}
             </div>
           ))}
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowFinance((v) => !v)}
-          className="mt-3 text-[11px] font-sora font-semibold uppercase tracking-wider text-teal-700 hover:text-teal-800"
-        >
-          {showFinance ? 'Hide finance details' : 'Finance / audit details'}
-        </button>
+        {cashier ? (
+          <>
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation()
+                setShowFinance((open) => !open)
+              }}
+              className="mt-3 text-[11px] font-sora font-semibold uppercase tracking-wider text-teal-700 hover:text-teal-800"
+            >
+              {showFinance ? 'Hide finance details' : 'Finance / audit details'}
+            </button>
 
-        {showFinance && (
-          <div className="mt-2 rounded-xl border border-slate-100 bg-white p-3 text-[11px] font-sora text-slate-600 space-y-1.5">
-            <p>
-              <span className="text-slate-400">tx_ref</span> ·{' '}
-              <span className="font-mono">{order.tx_ref}</span>
-            </p>
-            {order.payment_reference && (
-              <p>
-                <span className="text-slate-400">payment ref</span> ·{' '}
-                <span className="font-mono">{order.payment_reference}</span>
-              </p>
+            {showFinance && (
+              <div className="mt-2 rounded-xl border border-slate-100 bg-white p-3 text-[11px] font-sora text-slate-600 space-y-1.5">
+                <p>
+                  <span className="text-slate-400">tx_ref</span> ·{' '}
+                  <span className="font-mono">{order.tx_ref}</span>
+                </p>
+                {order.payment_reference && (
+                  <p>
+                    <span className="text-slate-400">payment ref</span> ·{' '}
+                    <span className="font-mono">{order.payment_reference}</span>
+                  </p>
+                )}
+                {order.chapa_ref && (
+                  <p>
+                    <span className="text-slate-400">chapa</span> ·{' '}
+                    <span className="font-mono">{order.chapa_ref}</span>
+                  </p>
+                )}
+                <p>
+                  <span className="text-slate-400">channel</span> ·{' '}
+                  {order.payment_channel || order.payment_provider || '—'}
+                </p>
+                {order.customer_email && (
+                  <p>
+                    <span className="text-slate-400">email</span> · {order.customer_email}
+                  </p>
+                )}
+                <div className="pt-1 border-t border-slate-100 space-y-1">
+                  <p>Created · {stamp(order.created_at)}</p>
+                  <p>Paid · {stamp(order.paid_at)}</p>
+                  <p>Verified · {stamp(order.payment_verified_at)}</p>
+                  <p>Accepted · {stamp(order.accepted_at)}</p>
+                  <p>Kitchen · {stamp(order.preparing_at)}</p>
+                  <p>Ready · {stamp(order.ready_at)}</p>
+                  <p>Completed · {stamp(order.completed_at)}</p>
+                </div>
+              </div>
             )}
-            {order.chapa_ref && (
-              <p>
-                <span className="text-slate-400">chapa</span> ·{' '}
-                <span className="font-mono">{order.chapa_ref}</span>
-              </p>
-            )}
-            <p>
-              <span className="text-slate-400">channel</span> ·{' '}
-              {order.payment_channel || order.payment_provider || '—'}
-            </p>
-            {order.customer_email && (
-              <p>
-                <span className="text-slate-400">email</span> · {order.customer_email}
-              </p>
-            )}
-            <div className="pt-1 border-t border-slate-100 space-y-1">
-              <p>Created · {order.created_at ? new Date(order.created_at).toLocaleString() : '—'}</p>
-              <p>Paid · {order.paid_at ? new Date(order.paid_at).toLocaleString() : '—'}</p>
-              <p>Verified · {order.payment_verified_at ? new Date(order.payment_verified_at).toLocaleString() : '—'}</p>
-              <p>Accepted · {order.accepted_at ? new Date(order.accepted_at).toLocaleString() : '—'}</p>
-              <p>Kitchen · {order.preparing_at ? new Date(order.preparing_at).toLocaleString() : '—'}</p>
-              <p>Ready · {order.ready_at ? new Date(order.ready_at).toLocaleString() : '—'}</p>
-              <p>Completed · {order.completed_at ? new Date(order.completed_at).toLocaleString() : '—'}</p>
-            </div>
+          </>
+        ) : showTimeline ? (
+          <div className="mt-3 space-y-1 text-[11px] font-sora text-slate-500">
+            <p>Created · {stamp(order.created_at)}</p>
+            <p>Paid · {stamp(order.paid_at)}</p>
+            <p>Verified · {stamp(order.payment_verified_at)}</p>
+            <p>Accepted · {stamp(order.accepted_at)}</p>
           </div>
-        )}
+        ) : null}
       </div>
 
       {showActions && next && actionLabel && (
         <div className="px-4 pb-4">
           <button
             type="button"
-            onClick={() => onAction(order.id, next)}
+            onClick={(event) => {
+              event.stopPropagation()
+              onAction(order.id, next)
+            }}
             disabled={Boolean(loading)}
             className={`w-full py-3 rounded-xl font-sora font-semibold text-sm transition-all disabled:opacity-50 flex items-center justify-center gap-2 shadow-md ${btnClass}`}
           >
@@ -447,21 +510,18 @@ const OrdersDashboard = () => {
             station as PrepStationId,
             categoryByProductId
           )
-    const summary =
-      lines
-        .slice(0, 4)
-        .map((i) => `${i.quantity}× ${i.product_name}`)
-        .join(', ') ||
-      order.items
-        .slice(0, 4)
-        .map((i) => `${i.quantity}× ${i.product_name}`)
-        .join(', ') ||
-      'New order'
+    const summary = lines.slice(0, 4).map((i) => `${i.quantity}× ${i.product_name}`).join(', ') || 'New order'
+    const kind =
+      order.order_type === 'takeaway'
+        ? 'Takeaway'
+        : order.table_number != null
+          ? `Table ${order.table_number}`
+          : 'Dine in'
     return {
       orderNumber: order.order_number,
       stationLabel: STATION_META[station].label,
-      customerName: order.customer_name?.trim() || 'Guest',
-      tableNumber: order.table_number,
+      customerName: station === 'cashier' ? order.customer_name?.trim() || 'Guest' : kind,
+      tableNumber: station === 'cashier' ? order.table_number : null,
       summary,
       headline,
     }
@@ -487,16 +547,20 @@ const OrdersDashboard = () => {
     setActionLoading(orderId)
     try {
       const before = orders.find((o) => o.id === orderId)
-      await updateOrderStatus(orderId, status)
+      const targets = before ? prepStationsForOrder(before, categoryByProductId) : []
+      await updateOrderStatus(orderId, status, {
+        station: station === 'cashier' ? undefined : (station as PrepStationId),
+        stations: targets,
+      })
       toast.success(status === 'completed' ? 'Served — find it under Served' : 'Order updated')
       if (status === 'completed') setDeskView('served')
 
       // Ping prep tablets immediately when cashier Accepts
       if (status === 'accepted' && before) {
-        let targets = prepStationsForOrder(before, categoryByProductId)
-        if (!targets.length) targets = [...PREP_STATIONS]
+        let alertTargets = prepStationsForOrder(before, categoryByProductId)
+        if (!alertTargets.length) alertTargets = [...PREP_STATIONS]
 
-        for (const target of targets) {
+        for (const target of alertTargets) {
           const lines = filterItemsForStation(
             before.items,
             target,
@@ -625,9 +689,12 @@ const OrdersDashboard = () => {
 
   const activeOrders = useMemo(
     () =>
-      orders.filter(
-        (o) => activeStatuses.includes(o.status) && matchesStation(o)
-      ),
+      orders.filter((o) => {
+        if (!matchesStation(o)) return false
+        if (station === 'cashier') return activeStatuses.includes(o.status)
+        if (o.status === 'completed' || o.status === 'cancelled' || o.status === 'paid') return false
+        return stepForStation(o, station as PrepStationId) !== 'completed'
+      }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [orders, station, categoryByProductId]
   )
@@ -635,7 +702,11 @@ const OrdersDashboard = () => {
   const completedOrders = useMemo(
     () =>
       orders
-        .filter((o) => o.status === 'completed' && matchesStation(o))
+        .filter((o) => {
+          if (!matchesStation(o)) return false
+          if (station === 'cashier') return o.status === 'completed'
+          return stepForStation(o, station as PrepStationId) === 'completed' || o.status === 'completed'
+        })
         .sort((a, b) => {
           const ta = new Date(a.completed_at || a.updated_at || a.created_at).getTime()
           const tb = new Date(b.completed_at || b.updated_at || b.created_at).getTime()
@@ -724,9 +795,13 @@ const OrdersDashboard = () => {
   }, [activeOrders, completedOrders, deskView])
 
   const incomingCount = activeOrders.filter((o) =>
-    station === 'cashier' ? o.status === 'paid' : o.status === 'accepted'
+    station === 'cashier' ? o.status === 'paid' : stepForStation(o, station as PrepStationId) === 'accepted'
   ).length
-  const readyCount = activeOrders.filter((o) => o.status === 'ready').length
+  const readyCount = activeOrders.filter((o) =>
+    station === 'cashier'
+      ? cashierLane(o, categoryByProductId) === 'ready'
+      : stepForStation(o, station as PrepStationId) === 'ready'
+  ).length
   const servedCount = completedOrders.length
   const stationMeta = stationValid ? STATION_META[station] : STATION_META.cashier
 
@@ -739,16 +814,10 @@ const OrdersDashboard = () => {
     )
   }
 
-  const cardNote = (order: OrderWithItems) => {
-    if (station === 'cashier') {
-      const parts = prepStationsForOrder(order, categoryByProductId).map(
-        (s) => STATION_META[s].label
-      )
-      return parts.length ? parts.join(' + ') : undefined
-    }
-    if (station === 'kitchen') return 'Your food lines'
-    if (station === 'juice') return 'Your juice & pastry lines'
-    return 'Your hot & cold drink lines'
+  const cardProgress = (order: OrderWithItems) => {
+    if (station !== 'cashier' || order.status === 'paid') return undefined
+    const lines = cashierStationProgress(order, categoryByProductId)
+    return lines.length ? lines : undefined
   }
 
   if (!stationValid) {
@@ -1135,8 +1204,9 @@ const OrdersDashboard = () => {
                       rail="bg-teal-600"
                       btnClass="bg-teal-600 text-white"
                       displayItems={cardItems(order)}
-                      stationNote={cardNote(order)}
+                      stationProgress={cardProgress(order)}
                       showActions={false}
+                      cashier={station === 'cashier'}
                     />
                   ))}
                 </AnimatePresence>
@@ -1150,7 +1220,11 @@ const OrdersDashboard = () => {
           }`}
         >
           {stationColumns.map((col) => {
-            const colOrders = filtered.filter((o) => o.status === col.status)
+            const colOrders = filtered.filter((o) =>
+              station === 'cashier'
+                ? cashierLane(o, categoryByProductId) === col.status
+                : stepForStation(o, station as PrepStationId) === col.status
+            )
             // Cashier only Accepts; kitchen/barista run Start → Ready → Serve
             const canActOnColumn =
               station === 'cashier' ? col.status === 'paid' : true
@@ -1189,8 +1263,14 @@ const OrdersDashboard = () => {
                           rail={col.rail}
                           btnClass={col.btn}
                           displayItems={cardItems(order)}
-                          stationNote={cardNote(order)}
+                          stationProgress={cardProgress(order)}
                           showActions={canActOnColumn}
+                          cashier={station === 'cashier'}
+                          boardStatus={
+                            station === 'cashier'
+                              ? cashierLane(order, categoryByProductId)
+                              : stepForStation(order, station as PrepStationId)
+                          }
                         />
                       ))
                     )}

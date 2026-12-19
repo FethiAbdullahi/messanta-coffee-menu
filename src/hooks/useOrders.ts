@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { supabase } from '../lib/supabase'
 import { Order, OrderItem, OrderStatus, OrderWithItems } from '../types/orders'
 import { parseTipNote } from '../lib/tips'
+import { PrepStationId, readStationProgress } from '../lib/orderStations'
 
 function mapOrder(row: Record<string, unknown>): Order {
   return {
@@ -13,6 +14,7 @@ function mapOrder(row: Record<string, unknown>): Order {
       (row.waiter_name as string | null) || parseTipNote(row.notes as string | null).waiterName,
     table_number: row.table_number != null ? Number(row.table_number) : null,
     order_type: row.order_type === 'takeaway' ? 'takeaway' : 'dine_in',
+    station_progress: readStationProgress(row.station_progress),
   }
 }
 
@@ -145,7 +147,11 @@ export function useOrdersDashboard() {
     }
   }, [fetchOrders])
 
-  const updateOrderStatus = async (orderId: string, status: OrderStatus) => {
+  const updateOrderStatus = async (
+    orderId: string,
+    status: OrderStatus,
+    scope?: { station?: PrepStationId; stations?: PrepStationId[] }
+  ) => {
     // Desk uses anon key + password gate — direct UPDATE is blocked by RLS.
     // Edge Function (service role) advances kitchen statuses on production.
     const base = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(
@@ -164,7 +170,12 @@ export function useOrdersDashboard() {
           Authorization: `Bearer ${anon}`,
           apikey: anon,
         },
-        body: JSON.stringify({ orderId, status }),
+        body: JSON.stringify({
+          orderId,
+          status,
+          station: scope?.station,
+          stations: scope?.stations,
+        }),
       })
     } catch {
       throw new Error('Could not reach order service — check connection and try again')

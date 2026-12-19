@@ -18,7 +18,7 @@ import {
   Image as ImageIcon,
   Search,
   Layers,
-  Receipt,
+  PieChart,
 } from 'lucide-react'
 import {
   Category,
@@ -38,7 +38,7 @@ import { formatPrice, resolveProductImageUrl } from '../lib/utils'
 import ImageUpload from '../components/ImageUpload'
 import ProductImagePicker from '../components/ProductImagePicker'
 import toast from 'react-hot-toast'
-import SalesReportPanel from '../components/SalesReportPanel'
+import HouseBooks from '../components/HouseBooks'
 
 type TabType = 'categories' | 'products' | 'signature' | 'discounts' | 'specials' | 'reports'
 
@@ -708,7 +708,7 @@ const AdminDashboard = () => {
     },
     { id: 'discounts' as TabType, label: 'Discounts', icon: Percent, count: discounts.length },
     { id: 'specials' as TabType, label: 'Specials', icon: Sparkles, count: specials.length },
-    { id: 'reports' as TabType, label: 'Close', icon: Receipt, count: 0 },
+    { id: 'reports' as TabType, label: 'The Books', icon: PieChart, count: null },
   ]
 
   const searchPlaceholder =
@@ -759,6 +759,7 @@ const AdminDashboard = () => {
             </button>
           </div>
 
+          {activeTab !== 'reports' && (
           <div className="relative">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
             <input
@@ -769,6 +770,7 @@ const AdminDashboard = () => {
               className="w-full pl-11 pr-4 py-3 rounded-2xl bg-white border border-slate-200/80 text-slate-800 placeholder:text-slate-400 shadow-sm focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-400 font-sora text-sm"
             />
           </div>
+          )}
         </div>
       </header>
 
@@ -783,13 +785,15 @@ const AdminDashboard = () => {
             <div className="relative flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6">
               <div>
                 <p className="text-teal-200/90 text-xs font-sora uppercase tracking-[0.2em] mb-2">
-                  Live menu control
+                  {activeTab === 'reports' ? 'Messanta dashboard' : 'Live menu control'}
                 </p>
                 <h2 className="text-3xl sm:text-4xl font-display font-bold tracking-tight">
-                  Shape today’s menu
+                  {activeTab === 'reports' ? 'The Books' : 'Shape today’s menu'}
                 </h2>
                 <p className="mt-2 text-slate-300 font-sora text-sm max-w-xl">
-                  Update prices, photos, and categories — changes appear on the public menu as soon as they save.
+                  {activeTab === 'reports'
+                    ? 'Paid sales across the day, the week, the month, and the year — what sold, how often, and what it earned.'
+                    : 'Update prices, photos, and categories — changes appear on the public menu as soon as they save.'}
                 </p>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 w-full lg:w-auto">
@@ -831,13 +835,15 @@ const AdminDashboard = () => {
             >
               <tab.icon className="h-4 w-4" />
               <span className="hidden sm:inline">{tab.label}</span>
-              <span
-                className={`ml-0.5 px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${
-                  activeTab === tab.id ? 'bg-white/15' : 'bg-slate-100 text-slate-600'
-                }`}
-              >
-                {tab.count}
-              </span>
+              {tab.count != null && (
+                <span
+                  className={`ml-0.5 px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${
+                    activeTab === tab.id ? 'bg-white/15' : 'bg-slate-100 text-slate-600'
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              )}
             </button>
           ))}
         </div>
@@ -1325,7 +1331,7 @@ const AdminDashboard = () => {
 
           {activeTab === 'reports' && (
             <motion.div key="reports" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}>
-              <SalesReportPanel />
+              <HouseBooks />
             </motion.div>
           )}
           {activeTab === 'specials' && (

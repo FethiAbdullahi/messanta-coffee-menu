@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { X, Plus, Minus, Trash2 } from 'lucide-react'
 import { useCart } from '../context/CartContext'
 import { formatPrice } from '../lib/utils'
+import MenuImage from './MenuImage'
 import { canUsePayments, paymentsDisabledReason } from '../lib/payments'
 import { useTable } from '../context/TableContext'
 
@@ -59,38 +60,54 @@ const CartDrawer = ({ open, onClose, onCheckout }: CartDrawerProps) => {
                   {items.map((item) => (
                     <div
                       key={item.productId}
-                      className="flex items-center gap-4 p-4 bg-white rounded-xl border border-cream-200"
+                      className="flex gap-3 p-3 bg-white rounded-2xl border border-cream-200 shadow-sm"
                     >
-                      <div className="flex-1 min-w-0">
-                        <p className="font-display font-medium text-espresso-900 truncate">
-                          {item.name}
-                        </p>
-                        <p className="text-sm text-espresso-600 font-sans">
-                          {formatPrice(item.price)}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <button
-                          onClick={() => updateQuantity(item.productId, item.quantity - 1)}
-                          className="p-1.5 rounded-lg bg-cream-50 border border-cream-200 hover:bg-cream-100"
-                        >
-                          <Minus className="h-4 w-4 text-espresso-700" strokeWidth={1.5} />
-                        </button>
-                        <span className="w-8 text-center font-sans font-medium text-espresso-900">
-                          {item.quantity}
-                        </span>
-                        <button
-                          onClick={() => updateQuantity(item.productId, item.quantity + 1)}
-                          className="p-1.5 rounded-lg bg-cream-50 border border-cream-200 hover:bg-cream-100"
-                        >
-                          <Plus className="h-4 w-4 text-espresso-700" strokeWidth={1.5} />
-                        </button>
-                        <button
-                          onClick={() => removeItem(item.productId)}
-                          className="p-1.5 rounded-lg text-espresso-400 hover:text-espresso-800 hover:bg-cream-100 ml-1"
-                        >
-                          <Trash2 className="h-4 w-4" strokeWidth={1.5} />
-                        </button>
+                      <MenuImage
+                        src={item.imageUrl}
+                        alt={item.name}
+                        className="h-20 w-20 shrink-0 rounded-xl"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="font-display text-lg font-medium text-espresso-900 leading-tight">
+                            {item.name}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => removeItem(item.productId)}
+                            className="p-1.5 rounded-lg text-espresso-400 hover:text-espresso-800 hover:bg-cream-100"
+                            aria-label={`Remove ${item.name}`}
+                          >
+                            <Trash2 className="h-4 w-4" strokeWidth={1.5} />
+                          </button>
+                        </div>
+                        <p className="text-sm text-espresso-500 font-sans">{formatPrice(item.price)}</p>
+                        <div className="mt-2 flex items-center justify-between gap-2">
+                          <div className="inline-flex items-center rounded-full border border-cream-200 bg-cream-50">
+                            <button
+                              type="button"
+                              onClick={() => updateQuantity(item.productId, item.quantity - 1)}
+                              className="p-1.5 rounded-full hover:bg-cream-100"
+                              aria-label={`Decrease ${item.name}`}
+                            >
+                              <Minus className="h-4 w-4 text-espresso-700" strokeWidth={1.5} />
+                            </button>
+                            <span className="w-6 text-center font-sans font-medium text-espresso-900">
+                              {item.quantity}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => updateQuantity(item.productId, item.quantity + 1)}
+                              className="p-1.5 rounded-full hover:bg-cream-100"
+                              aria-label={`Increase ${item.name}`}
+                            >
+                              <Plus className="h-4 w-4 text-espresso-700" strokeWidth={1.5} />
+                            </button>
+                          </div>
+                          <span className="font-display text-lg text-espresso-900">
+                            {formatPrice(item.price * item.quantity)}
+                          </span>
+                        </div>
                       </div>
                     </div>
                   ))}

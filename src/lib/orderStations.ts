@@ -38,7 +38,8 @@ export function classifyItemStation(
     if (KITCHEN_CATEGORY.test(cat) && !JUICE_CATEGORY.test(cat)) return 'kitchen'
   }
 
-  if (JUICE_NAME.test(productName) && !BARISTA_NAME.test(productName)) return 'juice'
+  // Pastry and juice names win even when the drink word "coffee" is in the name.
+  if (JUICE_NAME.test(productName)) return 'juice'
   if (BARISTA_NAME.test(productName)) return 'barista'
   if (KITCHEN_NAME.test(productName)) return 'kitchen'
 
@@ -70,11 +71,68 @@ export function filterItemsForStation(
   })
 }
 
+export type StationStep = 'accepted' | 'preparing' | 'ready' | 'completed'
+
+export function readStationProgress(
+  value: unknown
+): Partial<Record<PrepStationId, StationStep>> {
+  const raw = typeof value === 'string' ? safeJson(value) : value
+  if (!raw || typeof raw !== 'object') return {}
+  const out: Partial<Record<PrepStationId, StationStep>> = {}
+  for (const station of PREP_STATIONS) {
+    const step = (raw as Record<string, unknown>)[station]
+    if (step === 'accepted' || step === 'preparing' || step === 'ready' || step === 'completed') {
+      out[station] = step
+    }
+  }
+  return out
+}
+
+function safeJson(value: string): unknown {
+  try {
+    return JSON.parse(value)
+  } catch {
+    return null
+  }
+}
+
+/** This station's own place in line. Never borrows another station's step once progress is stored. */
+export function stepForStation(
+  order: { status: string; station_progress?: unknown },
+  station: PrepStationId
+): StationStep {
+  const progress = readStationProgress(order.station_progress)
+  const own = progress[station]
+  if (own) return own
+  if (Object.keys(progress).length > 0) return 'accepted'
+  if (order.status === 'preparing' || order.status === 'ready' || order.status === 'completed') {
+    return order.status
+  }
+  return 'accepted'
+}
+
 export function prepStationsForOrder(
   order: OrderWithItems,
   categoryByProductId: Map<string, string>
 ): PrepStationId[] {
   return PREP_STATIONS.filter((s) => orderHasStation(order, s, categoryByProductId))
+}
+
+export type CashierLane = 'paid' | 'accepted' | 'preparing' | 'ready'
+
+/** Where one order sits on the cashier board. One card, moved by the stations on it. */
+export function cashierLane(
+  order: OrderWithItems,
+  categoryByProductId: Map<string, string>
+): CashierLane {
+  if (order.status === 'paid') return 'paid'
+  const steps = prepStationsForOrder(order, categoryByProductId).map((station) =>
+    stepForStation(order, station)
+  )
+  if (steps.some((step) => step === 'ready' || step === 'completed')) return 'ready'
+  if (steps.some((step) => step === 'preparing') || order.status === 'preparing') return 'preparing'
+  if (order.status === 'ready') return 'ready'
+  return 'accepted'
 }
 
 export const STATION_META: Record<
@@ -101,4 +159,36 @@ export const STATION_META: Record<
     blurb: 'Cakes, juices, mojitos & shakes',
     accent: 'bg-rose-500',
   },
+}
+
+const STEP_RANK: Record<StationStep, number> = {
+  ready: 0,
+  preparing: 1,
+  completed: 2,
+  accepted: 3,
+}
+
+export const STATION_STEP_LABEL: Record<StationStep, string> = {
+  accepted: 'Not started',
+  preparing: 'In progress',
+  ready: 'Ready',
+  completed: 'Served',
+}
+
+/** Every station on this order, ready and in-progress names first, still on one card. */
+export function cashierStationProgress(
+  order: OrderWithItems,
+  categoryByProductId: Map<string, string>
+): { station: PrepStationId; label: string; step: StationStep }[] {
+  return prepStationsForOrder(order, categoryByProductId)
+    .map((station) => ({
+      station,
+      label: STATION_META[station].label,
+      step: stepForStation(order, station),
+    }))
+    .sort(
+      (a, b) =>
+        STEP_RANK[a.step] - STEP_RANK[b.step] ||
+        PREP_STATIONS.indexOf(a.station) - PREP_STATIONS.indexOf(b.station)
+    )
 }

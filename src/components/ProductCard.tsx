@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Product, DailyDiscount, DailySpecial } from '../types/database'
 import { formatPrice } from '../lib/utils'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 import DiscountBadge, { SpecialBadge } from './DiscountBadge'
 import { calculateDiscountedPrice } from '../hooks/useSupabase'
 import { useCart } from '../context/CartContext'
@@ -57,7 +57,22 @@ const ProductCard = ({ product, discount, special, priority = false }: ProductCa
 
   const handleAddToCart = () => {
     addItem(cartItem)
-    toast.success(`${product.name} added to cart`)
+    toast.custom(
+      (t) => (
+        <div className="flex items-center gap-3 rounded-2xl bg-espresso-900 text-cream-50 pl-4 pr-2 py-3 shadow-xl">
+          <span className="text-sm font-sans">{product.name} added to cart</span>
+          <button
+            type="button"
+            aria-label="Dismiss"
+            onClick={() => toast.dismiss(t.id)}
+            className="p-1.5 rounded-full hover:bg-white/10"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      ),
+      { duration: 2500 }
+    )
   }
 
   const payAllowed = canUsePayments(isTakeaway)
@@ -177,8 +192,14 @@ const ProductCard = ({ product, discount, special, priority = false }: ProductCa
       </div>
       <ScanRequiredModal open={scanOpen} onClose={() => setScanOpen(false)} />
       {tipOpen && (
-        <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-4 bg-black/40">
-          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl space-y-4">
+        <div
+          className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-4 bg-black/40"
+          onClick={() => setTipOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl space-y-4"
+            onClick={(event) => event.stopPropagation()}
+          >
             <div className="flex justify-between items-center">
               <h3 className="font-sora font-bold text-slate-900">Tip before pay</h3>
               <button type="button" onClick={() => setTipOpen(false)} className="text-sm text-slate-500">
