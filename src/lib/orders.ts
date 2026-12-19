@@ -237,6 +237,7 @@ export async function startChapaCheckout(input: {
       firstName: input.firstName || 'Guest',
       lastName: input.lastName || 'Customer',
       mode: input.mode || 'hosted',
+      returnOrigin: typeof window !== 'undefined' ? window.location.origin : undefined,
     },
   })
   return {

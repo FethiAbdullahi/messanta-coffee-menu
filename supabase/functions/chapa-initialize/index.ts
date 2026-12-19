@@ -20,6 +20,27 @@ function freshTxRef(): string {
   return `ms${stamp}${rand}`.slice(0, 20)
 }
 
+const ALLOWED_RETURN_HOSTS = new Set([
+  'menu.messanta.com',
+  'messanta-coffee-menu.vercel.app',
+  'localhost',
+  '127.0.0.1',
+])
+
+/** Only the live site or local dev may be used as Chapa's return address. */
+function returnSite(requested: string, fallback: string): string {
+  const clean = (value: string) => value.trim().replace(/\/$/, '')
+  try {
+    const url = new URL(clean(requested))
+    const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1'
+    const secure = url.protocol === 'https:' || (local && url.protocol === 'http:')
+    if (secure && ALLOWED_RETURN_HOSTS.has(url.hostname)) return url.origin
+  } catch {
+    /* use the configured site */
+  }
+  return clean(fallback)
+}
+
 function amountForChapa(total: unknown): string {
   const n = Number(total)
   if (!Number.isFinite(n) || n <= 0) throw new Error('Invalid order amount')
@@ -126,8 +147,12 @@ Deno.serve(async (req) => {
       })
       .eq('id', orderId)
 
-    const site = (Deno.env.get('PUBLIC_SITE_URL') || Deno.env.get('VITE_PUBLIC_SITE_URL') || '')
-      .replace(/\/$/, '')
+    const configured = (
+      Deno.env.get('PUBLIC_SITE_URL') ||
+      Deno.env.get('VITE_PUBLIC_SITE_URL') ||
+      'https://menu.messanta.com'
+    ).replace(/\/$/, '')
+    const site = returnSite(String(body.returnOrigin || ''), configured)
     if (!site) {
       throw new Error('PUBLIC_SITE_URL secret is required for return_url')
     }
