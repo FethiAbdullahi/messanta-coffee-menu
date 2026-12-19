@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Download, Loader2 } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { supabase } from '../lib/supabase'
 import { formatPrice } from '../lib/utils'
 import { downloadTextPdf } from '../lib/simplePdf'
 import {
@@ -34,19 +35,40 @@ export default function SalesReportPanel() {
 
   useEffect(() => {
     let cancelled = false
-    setLoading(true)
-    fetchSalesReport(range.from, range.to)
-      .then((rows) => {
-        if (!cancelled) setOrders(rows)
-      })
-      .catch((err) => {
-        if (!cancelled) toast.error((err as Error).message || 'Could not load report')
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
-      })
+    const from = range.from
+    const to = range.to
+
+    const load = (quiet: boolean) => {
+      if (!quiet) setLoading(true)
+      fetchSalesReport(from, to)
+        .then((rows) => {
+          if (!cancelled) setOrders(rows)
+        })
+        .catch((err) => {
+          if (!cancelled && !quiet) toast.error((err as Error).message || 'Could not load report')
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false)
+        })
+    }
+
+    load(false)
+
+    const channel = supabase
+      .channel(`sales-close-${Math.random().toString(36).slice(2, 9)}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'orders' },
+        () => load(true)
+      )
+      .subscribe()
+
+    const poll = window.setInterval(() => load(true), 3000)
+
     return () => {
       cancelled = true
+      window.clearInterval(poll)
+      supabase.removeChannel(channel)
     }
   }, [range.from.getTime(), range.to.getTime()])
 
