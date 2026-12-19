@@ -11,7 +11,7 @@ import {
   Sparkles,
   UtensilsCrossed,
 } from 'lucide-react'
-import { supabase } from '../lib/supabase'
+import { loadPublicMenu } from '../lib/publicMenu'
 import { OrderItem } from '../types/orders'
 
 export type CheckoutThemeId = 'hot' | 'cold' | 'mojito' | 'cake' | 'food' | 'mix'
@@ -170,18 +170,13 @@ export default function CheckoutOrderHero({
 
     let cancelled = false
     ;(async () => {
-      const { data } = await supabase
-        .from('products')
-        .select('id, categories(name)')
-        .in('id', ids)
-
-      if (cancelled || !data) return
+      const menu = await loadPublicMenu()
+      if (cancelled) return
 
       const map: Record<string, string> = {}
-      for (const row of data) {
-        const cat = row.categories as { name: string } | { name: string }[] | null
-        const name = Array.isArray(cat) ? cat[0]?.name : cat?.name
-        if (name) map[row.id as string] = name
+      for (const product of menu.products) {
+        const categoryName = (product as { category_name?: string }).category_name
+        if (product.id && categoryName && ids.includes(product.id)) map[product.id] = categoryName
       }
       setCategoryByProductId(map)
     })()

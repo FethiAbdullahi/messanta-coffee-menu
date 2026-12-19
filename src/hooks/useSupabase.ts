@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
+import { loadPublicMenu } from '../lib/publicMenu'
 import { Category, Product, DailyDiscount, DailySpecial } from '../types/database'
 import { demoCategories, demoProducts } from '../data/demoData'
 
@@ -19,18 +20,13 @@ export function useCategories() {
     fetchCategories()
   }, [])
 
-  const fetchCategories = async () => {
+  const fetchCategories = async (force = false) => {
     try {
       setLoading(true)
       
       if (isSupabaseConfigured()) {
-        const { data, error } = await supabase
-          .from('categories')
-          .select('*')
-          .order('order', { ascending: true })
-
-        if (error) throw error
-        setCategories(data || [])
+        const menu = await loadPublicMenu(force)
+        setCategories(menu.categories)
       } else {
         setCategories(demoCategories)
       }
@@ -42,7 +38,7 @@ export function useCategories() {
     }
   }
 
-  return { categories, loading, error, refetch: fetchCategories }
+  return { categories, loading, error, refetch: () => fetchCategories(true) }
 }
 
 export function useProducts(categoryId?: string) {
@@ -60,19 +56,10 @@ export function useProducts(categoryId?: string) {
       setLoadedCategoryId(null)
 
       if (isSupabaseConfigured()) {
-        let query = supabase
-          .from('products')
-          .select('*')
-          .order('name', { ascending: true })
-
-        if (forCategoryId) {
-          query = query.eq('category_id', forCategoryId)
-        }
-
-        const { data, error: queryError } = await query
-
-        if (queryError) throw queryError
-        setProducts(data || [])
+        const menu = await loadPublicMenu(true)
+        let rows = menu.products
+        if (forCategoryId) rows = rows.filter((product) => product.category_id === forCategoryId)
+        setProducts(rows)
         setLoadedCategoryId(forCategoryId ?? null)
       } else {
         let filteredProducts = [...demoProducts]
@@ -112,19 +99,12 @@ export function useProducts(categoryId?: string) {
 
       try {
         if (isSupabaseConfigured()) {
-          let query = supabase
-            .from('products')
-            .select('*')
-            .order('name', { ascending: true })
-
-          if (categoryId) {
-            query = query.eq('category_id', categoryId)
-          }
-
-          const { data, error: queryError } = await query
+          const menu = await loadPublicMenu(true)
+          const rows = categoryId
+            ? menu.products.filter((product) => product.category_id === categoryId)
+            : menu.products
           if (cancelled) return
-          if (queryError) throw queryError
-          setProducts(data || [])
+          setProducts(rows)
           setLoadedCategoryId(categoryId ?? null)
         } else {
           let filteredProducts = [...demoProducts]
@@ -188,16 +168,13 @@ export function useDailyDiscounts() {
       
       if (isSupabaseConfigured()) {
         const today = new Date().toISOString().split('T')[0]
-        const { data, error } = await supabase
-          .from('daily_discounts')
-          .select('*')
-          .eq('is_active', true)
-          .lte('start_date', today)
-          .gte('end_date', today)
-          .order('created_at', { ascending: false })
-
-        if (error) throw error
-        setDiscounts(data || [])
+        const menu = await loadPublicMenu(true)
+        setDiscounts(
+          menu.discounts.filter(
+            (discount) =>
+              discount.is_active && discount.start_date <= today && discount.end_date >= today
+          )
+        )
       } else {
         setDiscounts([])
       }
@@ -264,15 +241,10 @@ export function useDailySpecials() {
       
       if (isSupabaseConfigured()) {
         const today = new Date().toISOString().split('T')[0]
-        const { data, error } = await supabase
-          .from('daily_specials')
-          .select('*')
-          .eq('is_active', true)
-          .eq('featured_date', today)
-          .order('created_at', { ascending: false })
-
-        if (error) throw error
-        setSpecials(data || [])
+        const menu = await loadPublicMenu(true)
+        setSpecials(
+          menu.specials.filter((special) => special.is_active && special.featured_date === today)
+        )
       } else {
         setSpecials([])
       }
