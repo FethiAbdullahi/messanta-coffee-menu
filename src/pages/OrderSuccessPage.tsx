@@ -142,7 +142,17 @@ const OrderSuccessPage = () => {
                   <span className="font-medium">{formatPrice(item.line_total)}</span>
                 </div>
               ))}
-              <div className="border-t border-gray-100 pt-3 flex justify-between font-bold">
+              <div className="border-t border-gray-100 pt-3 flex justify-between text-sm">
+                <span>Items</span>
+                <span>{formatPrice(order.subtotal)}</span>
+              </div>
+              {(order.tip_amount || 0) > 0 && (
+                <div className="flex justify-between text-sm font-sora text-amber-800">
+                  <span>Tip{order.waiter_name ? ` · ${order.waiter_name}` : ''}</span>
+                  <span>{formatPrice(order.tip_amount || 0)}</span>
+                </div>
+              )}
+              <div className="flex justify-between font-bold">
                 <span>Total</span>
                 <span className="text-amber-600">{formatPrice(order.total)}</span>
               </div>

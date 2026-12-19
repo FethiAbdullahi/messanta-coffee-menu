@@ -1,14 +1,16 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { supabase } from '../lib/supabase'
 import { Order, OrderItem, OrderStatus, OrderWithItems } from '../types/orders'
+import { parseTipNote } from '../lib/tips'
 
 function mapOrder(row: Record<string, unknown>): Order {
   return {
     ...(row as unknown as Order),
     subtotal: Number(row.subtotal),
     total: Number(row.total),
-    tip_amount: Number(row.tip_amount || 0),
-    waiter_name: (row.waiter_name as string | null) ?? null,
+    tip_amount: Number(row.tip_amount || parseTipNote(row.notes as string | null).tipAmount || 0),
+    waiter_name:
+      (row.waiter_name as string | null) || parseTipNote(row.notes as string | null).waiterName,
     table_number: row.table_number != null ? Number(row.table_number) : null,
     order_type: row.order_type === 'takeaway' ? 'takeaway' : 'dine_in',
   }
