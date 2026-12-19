@@ -429,7 +429,7 @@ const OrdersDashboard = () => {
     signInWithPassword,
     signOut,
   } = useOrdersPassword(stationValid ? station : 'cashier')
-  const { orders, loading: ordersLoading, updateOrderStatus, refetch } = useOrdersDashboard()
+  const { orders, loading: ordersLoading, updateOrderStatus, refetch } = useOrdersDashboard(isAuthenticated)
   const { categories } = useCategories()
   const { products } = useProducts()
   const [actionLoading, setActionLoading] = useState<string | null>(null)

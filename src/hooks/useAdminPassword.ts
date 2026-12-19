@@ -49,14 +49,10 @@ export function useAdminPassword() {
   }, [])
 
   const signInWithPassword = useCallback(async (password: string) => {
-    const expected = String(import.meta.env.VITE_ADMIN_PASSWORD || '').trim()
     const entered = password.trim()
     const email = String(import.meta.env.VITE_ADMIN_EMAIL || '').trim()
 
-    if (!expected) {
-      return { success: false, error: 'Admin password is not configured in .env' }
-    }
-    if (entered !== expected) {
+    if (!entered) {
       return { success: false, error: 'Incorrect password' }
     }
     if (!email) {
@@ -68,16 +64,15 @@ export function useAdminPassword() {
 
     const { error: authError } = await supabase.auth.signInWithPassword({
       email,
-      password: expected,
+      password: entered,
     })
 
     if (authError) {
       return {
         success: false,
-        error:
-          authError.message.includes('Invalid login')
-            ? 'Supabase Auth password must match VITE_ADMIN_PASSWORD. Update the Auth user password in Supabase Dashboard → Authentication → Users.'
-            : `Could not sign in to Supabase: ${authError.message}`,
+        error: authError.message.includes('Invalid login')
+          ? 'Incorrect password'
+          : `Could not sign in to Supabase: ${authError.message}`,
       }
     }
 

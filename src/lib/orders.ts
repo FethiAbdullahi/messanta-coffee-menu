@@ -1,12 +1,6 @@
 import { supabase } from './supabase'
 import { CartItem, OrderWithItems } from '../types/orders'
-import { parseTipNote, tipNote } from './tips'
-
-function generateTxRef(): string {
-  const stamp = Date.now().toString(36)
-  const rand = Math.random().toString(36).slice(2, 6)
-  return `ms${stamp}${rand}`.slice(0, 20)
-}
+import { parseTipNote } from './tips'
 
 function mapOrderRow(order: Record<string, unknown>, items: OrderWithItems['items']): OrderWithItems {
   return {
@@ -82,9 +76,7 @@ export async function createOrder(
     throw new Error('Cart is empty')
   }
 
-  const subtotal = items.reduce((sum, i) => sum + i.price * i.quantity, 0)
   const tipAmount = Math.round(Math.max(0, options?.tipAmount || 0) * 100) / 100
-  const txRef = generateTxRef()
   const orderType = options?.orderType === 'takeaway' ? 'takeaway' : 'dine_in'
   const tableNumber =
     orderType === 'dine_in' &&
@@ -98,90 +90,48 @@ export async function createOrder(
     throw new Error('NO_SERVICE_CONTEXT')
   }
 
-  const payable = Math.round((subtotal + tipAmount) * 100) / 100
-  const baseRow = {
-    tx_ref: txRef,
-    status: 'pending_payment' as const,
-    subtotal,
-    total: payable,
-    currency: 'ETB',
-    table_number: tableNumber,
-    order_type: orderType,
-    notes: tipNote(options?.waiterName ?? null, tipAmount, options?.notes),
-    customer_name: options?.customerName ?? null,
-    customer_phone: options?.customerPhone ?? null,
-    customer_email: options?.customerEmail ?? null,
-    payment_provider: 'chapa',
-  }
-
-  let { data: order, error: orderError } = await supabase
-    .from('orders')
-    .insert({
-      ...baseRow,
-      tip_amount: tipAmount,
+  const { data, error } = await supabase.rpc('place_customer_order', {
+    p_payload: {
+      items: items.map((item) => ({
+        product_id: item.productId,
+        quantity: item.quantity,
+      })),
+      table_number: tableNumber,
+      order_type: orderType,
+      notes: options?.notes ?? null,
+      customer_name: options?.customerName ?? null,
+      customer_phone: options?.customerPhone ?? null,
+      customer_email: options?.customerEmail ?? null,
       waiter_name: options?.waiterName ?? null,
-    })
-    .select()
-    .single()
+      tip_amount: tipAmount,
+    },
+  })
 
-  if (orderError && /tip_amount|waiter_name|column/i.test(orderError.message)) {
-    const retry = await supabase.from('orders').insert(baseRow).select().single()
-    order = retry.data
-    orderError = retry.error
+  if (error || !data) {
+    throw new Error(error?.message || 'Failed to create order')
   }
 
-  if (orderError || !order) {
-    throw new Error(orderError?.message || 'Failed to create order')
-  }
-
-  const orderItems = items.map((item) => ({
-    order_id: order.id,
-    product_id: item.productId,
-    product_name: item.name,
-    quantity: item.quantity,
-    unit_price: item.price,
-    line_total: item.price * item.quantity,
-  }))
-
-  const { data: insertedItems, error: itemsError } = await supabase
-    .from('order_items')
-    .insert(orderItems)
-    .select()
-
-  if (itemsError) {
-    throw new Error(itemsError.message)
-  }
-
-  return mapOrderRow(
-    order,
-    (insertedItems || []).map((i) => ({
-      ...i,
-      unit_price: Number(i.unit_price),
-      line_total: Number(i.line_total),
-    }))
-  )
+  const order = data as Record<string, unknown>
+  const insertedItems = (Array.isArray(order.items) ? order.items : []) as OrderWithItems['items']
+  return mapOrderRow(order, insertedItems.map((item) => ({
+    ...item,
+    unit_price: Number(item.unit_price),
+    line_total: Number(item.line_total),
+  })))
 }
 
 export async function fetchOrderWithItems(orderId: string): Promise<OrderWithItems | null> {
-  const { data: order, error: orderError } = await supabase
-    .from('orders')
-    .select('*')
-    .eq('id', orderId)
-    .single()
+  const { data, error } = await supabase.rpc('customer_order', { p_order_id: orderId })
+  const order = data as Record<string, unknown> | null
+  if (error || !order) return null
 
-  if (orderError || !order) return null
-
-  const { data: items } = await supabase
-    .from('order_items')
-    .select('*')
-    .eq('order_id', orderId)
-
+  const items = (Array.isArray(order.items) ? order.items : []) as OrderWithItems['items']
   return mapOrderRow(
     order,
-    (items || []).map((i) => ({
-      ...i,
-      unit_price: Number(i.unit_price),
-      line_total: Number(i.line_total),
+    items.map((item) => ({
+      ...item,
+      unit_price: Number(item.unit_price),
+      line_total: Number(item.line_total),
     }))
   )
 }

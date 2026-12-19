@@ -1,8 +1,5 @@
-import { supabase } from './supabase'
-import { OrderStatus } from '../types/orders'
+import { staffSupabase, supabase } from './supabase'
 import { parseTipNote } from './tips'
-
-const PAID: OrderStatus[] = ['paid', 'accepted', 'preparing', 'ready', 'completed']
 
 export type ReportPreset = 'day' | 'week' | 'month' | 'year' | 'custom'
 
@@ -53,35 +50,19 @@ export function rangeForPreset(
 }
 
 export async function fetchSalesReport(from: Date, to: Date): Promise<ReportOrder[]> {
-  const columns =
-    'id, order_number, status, subtotal, total, tip_amount, waiter_name, notes, paid_at, created_at, order_items(product_name, quantity, line_total)'
-  let { data, error } = await supabase
-    .from('orders')
-    .select(columns)
-    .in('status', PAID)
-    .gte('paid_at', from.toISOString())
-    .lte('paid_at', to.toISOString())
-    .order('paid_at', { ascending: false })
-
-  if (error && /tip_amount|waiter_name|column/i.test(error.message)) {
-    const retry = await supabase
-      .from('orders')
-      .select(
-        'id, order_number, status, subtotal, total, notes, paid_at, created_at, order_items(product_name, quantity, line_total)'
-      )
-      .in('status', PAID)
-      .gte('paid_at', from.toISOString())
-      .lte('paid_at', to.toISOString())
-      .order('paid_at', { ascending: false })
-    data = retry.data as typeof data
-    error = retry.error
-  }
+  const { data: staffSession } = await staffSupabase.auth.getSession()
+  const station = staffSession.session?.user?.app_metadata?.staff_station
+  const client = station === 'cashier' ? staffSupabase : supabase
+  const { data, error } = await client.rpc('cashier_sales', {
+    p_from: from.toISOString(),
+    p_to: to.toISOString(),
+  })
 
   if (error) throw new Error(error.message)
 
-  return (data || []).map((row) => {
-    const record = row as unknown as Record<string, unknown>
-    const items = (record.order_items || []) as ReportOrder['items']
+  return ((Array.isArray(data) ? data : []) as Record<string, unknown>[]).map((row) => {
+    const record = row
+    const items = (record.items || []) as ReportOrder['items']
     const noted = parseTipNote(record.notes as string | null)
     return {
       id: String(record.id),

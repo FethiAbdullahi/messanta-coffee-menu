@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Download, Loader2 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { supabase } from '../lib/supabase'
 import { formatPrice } from '../lib/utils'
 import { downloadTextPdf } from '../lib/simplePdf'
 import {
@@ -62,21 +61,11 @@ export default function SalesReportPanel() {
 
     load(false)
 
-    const channel = supabase
-      .channel(`sales-close-${Math.random().toString(36).slice(2, 9)}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'orders' },
-        () => load(true)
-      )
-      .subscribe()
-
     const poll = window.setInterval(() => load(true), 3000)
 
     return () => {
       cancelled = true
       window.clearInterval(poll)
-      supabase.removeChannel(channel)
     }
   }, [range.from.getTime(), range.to.getTime()])
 

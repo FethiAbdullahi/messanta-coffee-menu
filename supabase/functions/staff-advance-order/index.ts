@@ -60,6 +60,29 @@ Deno.serve(async (req) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
     )
 
+    const token = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '')
+    const { data: userData, error: userErr } = await supabase.auth.getUser(token)
+    const claim = userData.user?.app_metadata?.staff_station
+    const jsonHeaders = { ...cors, 'Content-Type': 'application/json' }
+    if (userErr || !userData.user || (claim !== 'cashier' && !isPrep(claim))) {
+      return new Response(JSON.stringify({ error: 'Sign in on this station is required' }), {
+        status: 401,
+        headers: jsonHeaders,
+      })
+    }
+    if (station && station !== claim) {
+      return new Response(JSON.stringify({ error: 'This station cannot move another station’s ticket' }), {
+        status: 403,
+        headers: jsonHeaders,
+      })
+    }
+    if (!station && claim !== 'cashier') {
+      return new Response(JSON.stringify({ error: 'Only the cashier can accept an order' }), {
+        status: 403,
+        headers: jsonHeaders,
+      })
+    }
+
     const { data: order, error: fetchErr } = await supabase
       .from('orders')
       .select('id, status, station_progress')
@@ -72,8 +95,6 @@ Deno.serve(async (req) => {
         headers: { ...cors, 'Content-Type': 'application/json' },
       })
     }
-
-    const jsonHeaders = { ...cors, 'Content-Type': 'application/json' }
 
     if (!station && order.status === 'paid' && nextStatus === 'accepted') {
       const progress: Record<string, Step> = {}
