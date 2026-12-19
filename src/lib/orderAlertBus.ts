@@ -1,11 +1,12 @@
 import type { OrderAlertPayload } from './orderNotify'
+import type { PrepStationId, StationId } from './orderStations'
 
 const CHANNEL = 'messanta-station-alerts'
 
 export type StationAlertMessage = {
   type: 'order-accepted' | 'order-paid'
   orderId: string
-  targetStations: Array<'cashier' | 'kitchen' | 'barista'>
+  targetStations: Array<StationId | PrepStationId>
   alert: OrderAlertPayload
 }
 

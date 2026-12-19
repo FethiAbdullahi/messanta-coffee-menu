@@ -9,15 +9,21 @@ const ALLOWED: Record<string, string> = {
 }
 
 function deskPasswordOk(password: string): boolean {
-  const expected = String(
-    process.env.ORDERS_PASSWORD || process.env.VITE_ORDERS_PASSWORD || ''
-  )
-    .trim()
-    .replace(/^["']|["']$/g, '')
-  // If server env is missing the desk password, still allow the transition
-  // (desk UI is already password-gated; service role enforces valid steps).
-  if (!expected) return true
-  return password.trim().replace(/^["']|["']$/g, '') === expected
+  const strip = (v: string) => v.trim().replace(/^["']|["']$/g, '')
+  const entered = strip(password)
+  const candidates = [
+    process.env.ORDERS_PASSWORD_CASHIER || process.env.VITE_ORDERS_PASSWORD_CASHIER,
+    process.env.ORDERS_PASSWORD_KITCHEN || process.env.VITE_ORDERS_PASSWORD_KITCHEN,
+    process.env.ORDERS_PASSWORD_BARISTA || process.env.VITE_ORDERS_PASSWORD_BARISTA,
+    process.env.ORDERS_PASSWORD_JUICE || process.env.VITE_ORDERS_PASSWORD_JUICE,
+    process.env.ORDERS_PASSWORD || process.env.VITE_ORDERS_PASSWORD,
+  ]
+    .map((v) => strip(String(v || '')))
+    .filter(Boolean)
+
+  // If server env has no desk passwords, still allow (UI is gated; service role enforces steps).
+  if (!candidates.length) return true
+  return candidates.includes(entered)
 }
 
 /**

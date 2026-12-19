@@ -22,6 +22,7 @@ import {
   Lock,
   Coffee,
   Volume2,
+  GlassWater,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useOrdersDashboard } from '../hooks/useOrders'
@@ -31,9 +32,12 @@ import { OrderItem, OrderStatus, OrderWithItems } from '../types/orders'
 import { formatPrice } from '../lib/utils'
 import {
   StationId,
+  PrepStationId,
+  PREP_STATIONS,
   STATION_META,
   filterItemsForStation,
   orderHasStation,
+  prepStationsForOrder,
 } from '../lib/orderStations'
 import {
   ensureNotifyPermission,
@@ -123,6 +127,24 @@ const BARISTA_COLUMNS = COLUMNS.filter((c) => c.status !== 'paid').map((col) => 
   }
   if (col.status === 'preparing') {
     return { ...col, label: 'Making drinks', subtitle: 'In progress', icon: Coffee }
+  }
+  if (col.status === 'ready') {
+    return { ...col, label: 'Ready', subtitle: 'Serve guest', icon: Package }
+  }
+  return col
+})
+
+const JUICE_COLUMNS = COLUMNS.filter((c) => c.status !== 'paid').map((col) => {
+  if (col.status === 'accepted') {
+    return { ...col, label: 'Accepted', subtitle: 'Start juice / pastry', icon: Bell }
+  }
+  if (col.status === 'preparing') {
+    return {
+      ...col,
+      label: 'Making',
+      subtitle: 'Juices · mojitos · cakes',
+      icon: GlassWater,
+    }
   }
   if (col.status === 'ready') {
     return { ...col, label: 'Ready', subtitle: 'Serve guest', icon: Package }
@@ -337,7 +359,7 @@ const OrdersDashboard = () => {
     loading: authLoading,
     signInWithPassword,
     signOut,
-  } = useOrdersPassword()
+  } = useOrdersPassword(stationValid ? station : 'cashier')
   const { orders, loading: ordersLoading, updateOrderStatus, refetch } = useOrdersDashboard()
   const { categories } = useCategories()
   const { products } = useProducts()
@@ -414,7 +436,11 @@ const OrdersDashboard = () => {
     const lines =
       station === 'cashier'
         ? order.items
-        : filterItemsForStation(order.items, station, categoryByProductId)
+        : filterItemsForStation(
+            order.items,
+            station as PrepStationId,
+            categoryByProductId
+          )
     const summary =
       lines
         .slice(0, 4)
@@ -446,7 +472,7 @@ const OrdersDashboard = () => {
     }
     unlockOrderAudio()
     void ensureNotifyPermission()
-    toast.success('Order desk unlocked — sound alerts on')
+    toast.success(`${STATION_META[station].label} unlocked — sound alerts on`)
     setPassword('')
   }
 
@@ -459,21 +485,17 @@ const OrdersDashboard = () => {
       toast.success(status === 'completed' ? 'Served — find it under Served' : 'Order updated')
       if (status === 'completed') setDeskView('served')
 
-      // Ping kitchen / barista tablets immediately when cashier Accepts
+      // Ping prep tablets immediately when cashier Accepts
       if (status === 'accepted' && before) {
-        const hasK = orderHasStation(before, 'kitchen', categoryByProductId)
-        const hasB = orderHasStation(before, 'barista', categoryByProductId)
-        const targets: Array<'kitchen' | 'barista'> = []
-        if (hasK) targets.push('kitchen')
-        if (hasB) targets.push('barista')
-        if (!targets.length) {
-          targets.push('kitchen', 'barista')
-        }
+        let targets = prepStationsForOrder(before, categoryByProductId)
+        if (!targets.length) targets = [...PREP_STATIONS]
 
-        const linesFor = (s: 'kitchen' | 'barista') =>
-          filterItemsForStation(before.items, s, categoryByProductId)
         for (const target of targets) {
-          const lines = linesFor(target)
+          const lines = filterItemsForStation(
+            before.items,
+            target,
+            categoryByProductId
+          )
           publishStationAlert({
             type: 'order-accepted',
             orderId: before.id,
@@ -587,7 +609,7 @@ const OrdersDashboard = () => {
 
   const matchesStation = (order: OrderWithItems) => {
     if (station === 'cashier') return true
-    return orderHasStation(order, station, categoryByProductId)
+    return orderHasStation(order, station as PrepStationId, categoryByProductId)
   }
 
   const activeStatuses =
@@ -682,6 +704,7 @@ const OrdersDashboard = () => {
   const stationColumns = useMemo(() => {
     if (station === 'cashier') return COLUMNS
     if (station === 'kitchen') return KITCHEN_COLUMNS
+    if (station === 'juice') return JUICE_COLUMNS
     return BARISTA_COLUMNS
   }, [station])
 
@@ -703,19 +726,23 @@ const OrdersDashboard = () => {
 
   const cardItems = (order: OrderWithItems) => {
     if (station === 'cashier') return undefined
-    return filterItemsForStation(order.items, station, categoryByProductId)
+    return filterItemsForStation(
+      order.items,
+      station as PrepStationId,
+      categoryByProductId
+    )
   }
 
   const cardNote = (order: OrderWithItems) => {
     if (station === 'cashier') {
-      const hasK = orderHasStation(order, 'kitchen', categoryByProductId)
-      const hasB = orderHasStation(order, 'barista', categoryByProductId)
-      if (hasK && hasB) return 'Kitchen + barista'
-      if (hasK) return 'Kitchen ticket'
-      if (hasB) return 'Barista ticket'
-      return undefined
+      const parts = prepStationsForOrder(order, categoryByProductId).map(
+        (s) => STATION_META[s].label
+      )
+      return parts.length ? parts.join(' + ') : undefined
     }
-    return station === 'kitchen' ? 'Your food lines' : 'Your drink lines'
+    if (station === 'kitchen') return 'Your food lines'
+    if (station === 'juice') return 'Your juice & pastry lines'
+    return 'Your hot & cold drink lines'
   }
 
   if (!stationValid) {
@@ -766,7 +793,7 @@ const OrdersDashboard = () => {
           <div className="rounded-[1.75rem] border border-white/70 bg-white/85 backdrop-blur-xl p-8 shadow-2xl shadow-teal-900/10">
             <p className="text-center text-slate-500 text-sm font-sora mb-6 flex items-center justify-center gap-2">
               <Lock className="h-4 w-4" />
-              Enter the order desk password
+              Enter the {stationMeta.label} password
             </p>
 
             <form onSubmit={handleLogin} className="space-y-5">
@@ -986,10 +1013,12 @@ const OrdersDashboard = () => {
                 </h2>
                 <p className="mt-2 text-slate-300 font-sora text-sm max-w-xl">
                   {station === 'cashier'
-                    ? 'Incoming paid orders land here. Accept to send food to kitchen and drinks to barista. You can watch full progress on this board.'
+                    ? 'Incoming paid orders land here. Accept sends food to kitchen, hot/cold drinks to barista, and cakes/juices/mojitos/shakes to juice & pastry.'
                     : station === 'kitchen'
-                      ? 'Food tickets appear only after the cashier accepts. Start → Mark ready → Serve & complete. Only your food lines show here.'
-                      : 'Drink tickets appear only after the cashier accepts. Start → Mark ready → Serve & complete. Only your drink lines show here.'}
+                      ? 'Food tickets appear only after the cashier accepts. Start → Mark ready → Serve & complete.'
+                      : station === 'juice'
+                        ? 'Cakes, pastries, smoothies, juices, mojitos, lemonades, and healthy shakes appear after Accept.'
+                        : 'Hot drinks and cold drinks appear only after the cashier accepts. Start → Mark ready → Serve & complete.'}
                 </p>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 w-full lg:w-auto">
